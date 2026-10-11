@@ -89,6 +89,39 @@ function M.default_keymaps()
   keymap("n", "<leader>sg", telescope.live_grep, { desc = "[S]earch by [G]rep" })
   keymap("n", "<leader>sd", telescope.diagnostics, { desc = "[S]earch [D]iagnostics" })
   keymap("n", "<leader>sk", telescope.keymaps, { desc = "[S]earch [K]eymap" })
+  
+  -- Worktrees
+  keymap("n", "<leader>gws", function() require("telescope").extensions.worktrees.list_worktrees(require("telescope.themes").get_dropdown({ previewer = false })) end, { desc = "[G]it [W]orktree [S]witch" })
+  keymap("n", "<leader>gwb", function()
+    require("telescope.builtin").git_branches({
+      prompt_title = "Create Worktree from Branch",
+      attach_mappings = function(prompt_bufnr, map)
+        local actions = require("telescope.actions")
+        local action_state = require("telescope.actions.state")
+        local create_wt = function()
+          local selection = action_state.get_selected_entry()
+          if not selection then return end
+          actions.close(prompt_bufnr)
+          local branch = selection.value
+          local dir = vim.fn.input("Worktree Directory: ", branch)
+          if dir ~= "" then
+            local result = vim.fn.system({ "git", "worktree", "add", dir, branch })
+            if vim.v.shell_error == 0 then
+              vim.notify("Worktree created! Pick it from the list to switch.", vim.log.levels.INFO)
+              vim.schedule(function()
+                require("telescope").extensions.worktrees.list_worktrees(require("telescope.themes").get_dropdown({ previewer = false }))
+              end)
+            else
+              vim.notify("Failed to create worktree: " .. result, vim.log.levels.ERROR)
+            end
+          end
+        end
+        map('i', '<cr>', create_wt)
+        map('n', '<cr>', create_wt)
+        return true
+      end
+    })
+  end, { desc = "Create Worktree from Branch" })
 
   keymap("n", "<leader>hh", telescope.highlights, { desc = "highlights" })
 

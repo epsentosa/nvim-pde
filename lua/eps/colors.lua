@@ -26,3 +26,11 @@ set_hl("LspSignatureActiveParameter", { link = "LocalCurrentWord" })
 set_hl("LspInlayHint", { italic = true, fg = "#7c7e50" })
 set_hl("WinBar", { blend = 30 })
 set_hl("WinBarNC", { blend = 30 })
+
+-- Let treesitter @string highlight Go imports instead of LSP namespace tokens
+set_hl("@lsp.type.namespace.go", {})
+vim.api.nvim_create_autocmd("ColorScheme", {
+  callback = function()
+    vim.api.nvim_set_hl(0, "@lsp.type.namespace.go", {})
+  end,
+})

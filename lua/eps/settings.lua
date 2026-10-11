@@ -36,7 +36,7 @@ set.guicursor = ""
 set.ttimeoutlen = 100
 set.laststatus = 3
 set.list = true
-set.listchars = { tab = '» ', trail = '·', nbsp = '␣', space = "⋅", eol = "↴" }
+set.listchars = { tab = '» ', trail = '·', nbsp = '␣', space = "⋅", eol = "↲" }
 set.completeopt:append({
   "menuone",
   "noinsert",
