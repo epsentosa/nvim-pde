@@ -17,8 +17,7 @@ end
 
 return {
     "nvim-neorg/neorg",
-    lazy = true,
-    ft = "norg",
+    lazy = false, -- Lazy loading breaks the `:Neorg` command (see Neorg README)
     version = "*", -- Pin Neorg to the latest stable release
     dependencies = { "nvim-treesitter/nvim-treesitter" },
   init = function ()
