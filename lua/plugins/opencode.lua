@@ -45,6 +45,15 @@ require("opencode").setup({
         end,
         desc = "Toggle step summary / fold",
       },
+      -- No Alt (<M-…>) keys: Option doesn't reach nvim in this terminal
+      ["<M-i>"] = false,
+      ["<M-r>"] = false,
+    },
+    input_window = {
+      ["<M-i>"] = false,
+      ["<M-r>"] = false,
+      ["<M-m>"] = false,
+      ["<M-v>"] = false,
     },
   },
   ui = {
