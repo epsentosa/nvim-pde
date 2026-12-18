@@ -162,36 +162,83 @@ local function append_output(dst, src)
   end
 end
 
+--- 1-based rows of summary lines in the output buffer (text + our highlight,
+--- so tool/diff lines that happen to look like "+ 1 x" are ignored).
+local function summary_rows(buf)
+  local ns = require("opencode.ui.output_window").namespace
+  local rows = {}
+  for i, l in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+    if l:match("^[%+%-] %d+ %a") then
+      local marks = vim.api.nvim_buf_get_extmarks(buf, ns, { i - 1, 0 }, { i - 1, -1 }, { details = true })
+      for _, m in ipairs(marks) do
+        if m[4].line_hl_group == "OpencodeHint" then
+          table.insert(rows, i)
+          break
+        end
+      end
+    end
+  end
+  return rows
+end
+
+--- Ids of summarized text parts, in render (entries) order.
+local function summarized_ids(ctx)
+  local ids = {}
+  for _, entry in ipairs(ctx.entries) do
+    if entry.kind == "assistant" then
+      for _, p in ipairs(entry.content or {}) do
+        if p.id and summarized[p.id] and is_text(p) then
+          table.insert(ids, p.id)
+        end
+      end
+    end
+  end
+  return ids
+end
+
 --- Toggle the summary under the cursor. Returns false when the cursor is not
 --- on a summary line.
 ---@return boolean
 function M.toggle_at_cursor()
   local ctx = current_ctx()
-  if not ctx or not ctx.render_state then
+  if not ctx or not ctx.entries then
     return false
   end
   local win = vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_win_get_buf(win)
   local row = vim.api.nvim_win_get_cursor(win)[1]
-  local rendered
-  for _, line in ipairs({ row - 1, row }) do
-    local r = ctx.render_state:get_part_at_line(line)
-    if r and r.part and summarized[r.part.id] and r.line_start == line then
-      rendered = r
+
+  -- The plugin's line -> part lookup goes stale while a session streams, so
+  -- match by order instead: the k-th summary line from the bottom of the
+  -- buffer belongs to the k-th summarized text part from the end.
+  local rows = summary_rows(buf)
+  local k
+  for i = #rows, 1, -1 do
+    if rows[i] == row then
+      k = #rows - i + 1
       break
     end
   end
-  if not rendered then
+  if not k then
     return false
   end
-  local id = rendered.part.id
+  local ids = summarized_ids(ctx)
+  local id = ids[#ids - k + 1]
+  if not id then
+    return false
+  end
+
   expanded[id] = not expanded[id] or nil
   require("opencode.ui.ui").render_output_from_cache()
   -- Keep the cursor on the same summary line
   vim.schedule(function()
-    local r = ctx.render_state:get_part(id)
-    if r and r.line_start and vim.api.nvim_win_is_valid(win) then
-      local start = r.line_start + (row - rendered.line_start)
-      pcall(vim.api.nvim_win_set_cursor, win, { start, 0 })
+    if not vim.api.nvim_win_is_valid(win) then
+      return
+    end
+    local new_rows = summary_rows(vim.api.nvim_win_get_buf(win))
+    local r = new_rows[#new_rows - k + 1]
+    if r then
+      pcall(vim.api.nvim_win_set_cursor, win, { r, 0 })
     end
   end)
   return true

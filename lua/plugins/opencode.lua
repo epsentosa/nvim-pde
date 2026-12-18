@@ -61,6 +61,12 @@ require("opencode").setup({
     },
   },
   debug = { show_ids = false }, -- no [msg_...] ids in headers
+  -- Don't attach the file/diagnostics of whatever buffer is open; only what is
+  -- added explicitly (@ mentions, visual selection) goes with the prompt
+  context = {
+    current_file = { enabled = false },
+    diagnostics = { enabled = false },
+  },
 })
 
 require("eps.opencode_summary").setup()
