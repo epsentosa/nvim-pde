@@ -8,7 +8,6 @@ local config = function ()
     'TelescopePromptNormal',
     'EndOfBuffer',
     'QuickFixLine',
-    'LazyNormal',
     'NotifyTRACEBody',
     'NotifyWARNBody',
     'NotifyINFOBody',

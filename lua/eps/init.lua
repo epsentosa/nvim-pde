@@ -1,6 +1,6 @@
 vim.loader.enable()
 require('vim._core.ui2').enable({})
-require("eps.lazy")
+require("eps.pack")
 require("eps.keymaps").default_keymaps()
 require("eps.settings")
 require("eps.colors")

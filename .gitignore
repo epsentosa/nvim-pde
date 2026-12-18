@@ -2,3 +2,4 @@ plugin/packer_compiled.lua
 lua/.luarc.json
 lazy-lock.json
 Session.vim
+nvim-pack-lock.json
