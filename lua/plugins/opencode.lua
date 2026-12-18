@@ -8,6 +8,32 @@ require("render-markdown").setup({
   file_types = { "opencode_output" },
 })
 
+-- opencode.nvim only registers `markdown` as the language of its buffers; start
+-- treesitter highlighting there so **bold**/`code` render (render-markdown relies
+-- on it for inline concealing). Scoped to opencode buffers only.
+vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("eps-opencode-markdown", { clear = true }),
+  pattern = { "opencode_output", "opencode" },
+  callback = function(ev)
+    pcall(vim.treesitter.start, ev.buf, "markdown")
+  end,
+})
+
 require("opencode").setup({
   preferred_picker = "telescope",
+  keymap = {
+    editor = {
+      ["<leader>om"] = { "switch_mode", desc = "Opencode: cycle agent (plan/build)" },
+    },
+  },
+  ui = {
+    output = {
+      tools = {
+        -- Like the opencode TUI: tool calls and thoughts collapsed to their
+        -- header line (folds; open with za / zo, close with zc)
+        show_output = false,
+        show_reasoning_output = false,
+      },
+    },
+  },
 })
