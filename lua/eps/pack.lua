@@ -1,394 +1,246 @@
--- Native plugin manager (vim.pack, Neovim >= 0.12) replacing lazy.nvim.
+-- Plugins, managed by the native `vim.pack` (Neovim >= 0.12).
 --
--- Plugin specs in lua/plugins/*.lua keep their lazy.nvim-style shape. This file
--- understands the subset of fields they use:
---   [1]/dir, name, branch/version, dependencies, enabled, init, config, opts,
---   main, build, cmd, lazy (colorschemes), event = "BufNew <pattern>".
+--   1. Build hooks      run after a plugin is installed/updated
+--   2. Startup plugins  on 'runtimepath' now, configured by lua/plugins/init.lua
+--   3. Deferred plugins installed now, loaded on first command / colorscheme / event
 --
--- Loading rules (matching what lazy.nvim actually did with this config):
---   * plugins with `cmd`                -> loaded on first use of the command
---   * `lazy = true` with colors/ dir    -> loaded on `:colorscheme <name>`
---   * `event = "BufNew <pattern>"`      -> loaded on that autocmd
---   * everything else (incl. event/ft/keys) -> loaded at startup
---   * dependency-only plugins load with their first loaded parent
-
-vim.g.mapleader = " "
-vim.g.maplocalleader = " "
-
-local M = {}
+-- Update: `:packupdate`   Remove: drop from the lists, restart, `:packdel <name>`
+-- Health: `:checkhealth vim.pack`
 
 local function gh(repo)
   return "https://github.com/" .. repo
 end
 
--- Plugins that lazy.nvim pulled in implicitly (luarocks for neorg, or
--- auto-loaded on `require` by eager plugins). Loaded at startup.
-local extra = {
-  "nvim-tree/nvim-web-devicons", -- required by lualine/telescope/oil
-  "nvim-neorg/lua-utils.nvim", -- neorg rocks deps
-  "MunifTanjim/nui.nvim",
-  "nvim-neotest/nvim-nio",
-  "pysan3/pathlib.nvim",
+-- 1. Build hooks ---------------------------------------------------------------
+
+-- Plugin name -> shell command (run in the plugin dir) or ":ex command"
+local builds = {
+  ["CopilotChat.nvim"] = "make tiktoken",
+  ["LuaSnip"] = "make install_jsregexp",
+  ["nvim-treesitter"] = ":TSUpdate",
+  ["go.nvim"] = ':lua require("go.install").update_all_sync()',
 }
 
----@class eps.Plugin
----@field name string
----@field src? string
----@field dir? string
----@field spec table
----@field deferred boolean
----@field deps string[]
----@field loaded? boolean
----@field active? boolean
-
----@type table<string, eps.Plugin>
-local plugins = {}
----@type string[]
-local order = {}
-
-local function repo_name(repo)
-  return repo:match("[^/]+$")
-end
-
----@param spec string|table
----@param top boolean top-level spec (not just a dependency reference)
----@return string? name
-local function register(spec, top)
-  if type(spec) == "string" then
-    spec = { spec }
-  end
-  if spec.enabled == false then
-    return nil
-  end
-  local name = spec.name or (spec[1] and repo_name(spec[1])) or (spec.dir and vim.fs.basename(spec.dir))
-  local p = plugins[name]
-  if not p then
-    p = { name = name, spec = {}, deferred = true, deps = {} }
-    plugins[name] = p
-    order[#order + 1] = name
-  end
-  if spec[1] then
-    p.src = gh(spec[1])
-  end
-  p.dir = p.dir or spec.dir
-  -- A spec with real fields (not a bare string reference) overrides
-  local has_fields = false
-  for k in pairs(spec) do
-    has_fields = has_fields or k ~= 1
-  end
-  if top or has_fields then
-    p.spec = vim.tbl_extend("force", p.spec, spec)
-  end
-  for _, dep in ipairs(spec.dependencies or {}) do
-    local dname = register(dep, false)
-    if dname then
-      table.insert(p.deps, dname)
+-- Registered before the first vim.pack.add() so it also fires on fresh installs
+vim.api.nvim_create_autocmd("PackChanged", {
+  group = vim.api.nvim_create_augroup("eps-pack-build", { clear = true }),
+  callback = function(ev)
+    local name, kind = ev.data.spec.name, ev.data.kind
+    local build = builds[name]
+    if not build or (kind ~= "install" and kind ~= "update") then
+      return
     end
-  end
-  if top then
-    local s = p.spec
-    local on_event = type(s.event) == "string" and s.event:match("^BufNew (.+)$") ~= nil
-    p.deferred = s.cmd ~= nil or s.lazy == true or on_event
-  end
-  return name
-end
-
-local function collect()
-  local dir = vim.fn.stdpath("config") .. "/lua/plugins"
-  local files = {}
-  for file, kind in vim.fs.dir(dir) do
-    if kind == "file" and file:match("%.lua$") then
-      files[#files + 1] = file:sub(1, -5)
-    end
-  end
-  table.sort(files)
-  for _, file in ipairs(files) do
-    local ok, mod = pcall(require, "plugins." .. file)
-    if not ok then
-      vim.notify("plugins." .. file .. ": " .. mod, vim.log.levels.ERROR)
-    elseif type(mod) == "table" then
-      if type(mod[1]) == "string" or mod.dir then
-        register(mod, true)
-      else
-        for _, s in ipairs(mod) do
-          register(s, true)
-        end
-      end
-    end
-  end
-  for _, repo in ipairs(extra) do
-    local name = register(repo, false)
-    plugins[name].deferred = false
-  end
-  -- Dependencies of an eager plugin are eager too
-  local function mark(name)
-    for _, d in ipairs(plugins[name].deps) do
-      if plugins[d].deferred then
-        plugins[d].deferred = false
-        mark(d)
-      end
-    end
-  end
-  for _, name in ipairs(order) do
-    if not plugins[name].deferred then
-      mark(name)
-    end
-  end
-end
-
-local function to_version(s)
-  if s.branch then
-    return s.branch
-  end
-  if s.version then
-    return vim.version.range((s.version:gsub("^v", "")))
-  end
-  return s.tag or s.commit
-end
-
-local function plugin_path(p)
-  return p.dir and vim.fs.normalize(p.dir) or (vim.fn.stdpath("data") .. "/site/pack/core/opt/" .. p.name)
-end
-
--- Guess the Lua module of a plugin for `config = true` / `opts`, like lazy.nvim
-local function main_module(p)
-  if p.spec.main then
-    return p.spec.main
-  end
-  local norm = function(s)
-    return s:lower():gsub("^n?vim%-", ""):gsub("[%.%-_]n?vim$", ""):gsub("%.lua$", ""):gsub("[%.%-_]", "")
-  end
-  local want = norm(p.name)
-  local mods = {}
-  local lua_dir = plugin_path(p) .. "/lua"
-  if vim.fn.isdirectory(lua_dir) == 0 then
-    return nil
-  end
-  for entry in vim.fs.dir(lua_dir) do
-    local mod = entry:gsub("%.lua$", "")
-    mods[#mods + 1] = mod
-    if norm(mod) == want then
-      return mod
-    end
-  end
-  return #mods == 1 and mods[1] or nil
-end
-
-local function run_config(p)
-  local s = p.spec
-  local opts = type(s.opts) == "table" and s.opts or {}
-  if type(s.opts) == "function" then
-    opts = s.opts(s, {}) or {}
-  end
-  if type(s.config) == "function" then
-    s.config(s, opts)
-  elseif s.config == true or type(s.opts) == "table" or type(s.opts) == "function" then
-    local mod = main_module(p)
-    if mod then
-      require(mod).setup(opts)
-    end
-  end
-end
-
-local function safe(what, fn, ...)
-  local ok, err = pcall(fn, ...)
-  if not ok then
-    vim.notify(("pack: %s: %s"):format(what, err), vim.log.levels.ERROR)
-  end
-end
-
-local stubs = {} ---@type table<string, string[]>
-
--- Put plugin (and deps) on 'runtimepath'
----@param p eps.Plugin
----@param startup? boolean during init.lua (plugin/ files get sourced by Nvim later)
-local function activate(p, startup)
-  if p.active then
-    return
-  end
-  p.active = true
-  for _, d in ipairs(p.deps) do
-    activate(plugins[d], startup)
-  end
-  if p.dir then
-    local path = plugin_path(p)
-    vim.opt.rtp:append(path)
-    if not startup then
-      for _, f in ipairs(vim.fn.glob(path .. "/plugin/**/*.{vim,lua}", false, true)) do
-        vim.cmd.source(vim.fn.fnameescape(f))
-      end
-    end
-  else
-    vim.cmd.packadd({ p.name, bang = startup, magic = { file = false } })
-    if not startup then
-      for _, f in ipairs(vim.fn.glob(plugin_path(p) .. "/after/plugin/**/*.{vim,lua}", false, true)) do
-        vim.cmd.source(vim.fn.fnameescape(f))
-      end
-    end
-  end
-end
-
--- Activate and configure plugin (deps first)
----@param name string
----@param startup? boolean
-function M.load(name, startup)
-  local p = plugins[name]
-  if not p or p.loaded then
-    return
-  end
-  p.loaded = true
-  for _, cmd in ipairs(stubs[name] or {}) do
-    pcall(vim.api.nvim_del_user_command, cmd)
-  end
-  for _, d in ipairs(p.deps) do
-    M.load(d, startup)
-  end
-  activate(p, startup)
-  safe(name .. " config", run_config, p)
-end
-
-local function setup_triggers(p)
-  local s = p.spec
-  -- Commands
-  local cmds = type(s.cmd) == "string" and { s.cmd } or s.cmd or {}
-  stubs[p.name] = cmds
-  for _, cmd in ipairs(cmds) do
-    vim.api.nvim_create_user_command(cmd, function(ev)
-      M.load(p.name)
-      local c = { cmd = cmd, bang = ev.bang or nil, mods = ev.smods, args = ev.fargs }
-      if ev.range == 1 then
-        c.range = { ev.line1 }
-      elseif ev.range == 2 then
-        c.range = { ev.line1, ev.line2 }
-      end
-      vim.cmd(c)
-    end, {
-      bang = true,
-      range = true,
-      nargs = "*",
-      complete = function(_, line)
-        M.load(p.name)
-        return vim.fn.getcompletion(line, "cmdline")
-      end,
-    })
-  end
-  -- Event "BufNew <pattern>"
-  local pattern = type(s.event) == "string" and s.event:match("^BufNew (.+)$")
-  if pattern then
-    vim.api.nvim_create_autocmd("BufNew", {
-      pattern = pattern,
-      once = true,
-      callback = function()
-        M.load(p.name)
-      end,
-    })
-  end
-end
-
--- Colorschemes of deferred plugins load on `:colorscheme <name>`
-local function setup_colorschemes()
-  local colors = {} ---@type table<string, string>
-  for _, name in ipairs(order) do
-    local p = plugins[name]
-    local colors_dir = plugin_path(p) .. "/colors"
-    if p.deferred and vim.fn.isdirectory(colors_dir) == 1 then
-      for file in vim.fs.dir(colors_dir) do
-        colors[(file:gsub("%.%w+$", ""))] = name
-      end
-    end
-  end
-  vim.api.nvim_create_autocmd("ColorSchemePre", {
-    group = vim.api.nvim_create_augroup("eps-pack-colors", { clear = true }),
-    callback = function(ev)
-      if colors[ev.match] then
-        M.load(colors[ev.match])
-      end
-    end,
-  })
-end
-
--- `build` replacement: runs after install/update (once plugins are loaded)
-local function setup_build_hook()
-  vim.api.nvim_create_autocmd("PackChanged", {
-    group = vim.api.nvim_create_augroup("eps-pack-build", { clear = true }),
-    callback = function(ev)
-      local name, kind = ev.data.spec.name, ev.data.kind
-      local p = plugins[name]
-      local build = p and p.spec.build
-      if not build or (kind ~= "install" and kind ~= "update") then
+    -- Scheduled: on install this fires before the plugin is loaded
+    vim.schedule(function()
+      if build:sub(1, 1) == ":" then
+        vim.cmd(build:sub(2))
         return
       end
-      vim.schedule(function()
-        if build:sub(1, 1) == ":" then
-          if not p.loaded then
-            M.load(name)
-          end
-          safe(name .. " build", vim.cmd, build:sub(2))
-        else
-          vim.notify(("pack: building %s (%s)"):format(name, build))
-          vim.system({ "sh", "-c", build }, { cwd = ev.data.path }, function(res)
-            vim.schedule(function()
-              local ok = res.code == 0
-              vim.notify(
-                ("pack: build %s %s"):format(name, ok and "done" or ("failed:\n" .. (res.stderr or ""))),
-                ok and vim.log.levels.INFO or vim.log.levels.ERROR
-              )
-            end)
-          end)
-        end
+      vim.notify(("pack: building %s (%s)"):format(name, build))
+      vim.system({ "sh", "-c", build }, { cwd = ev.data.path }, function(res)
+        vim.schedule(function()
+          local ok = res.code == 0
+          vim.notify(
+            ("pack: build %s %s"):format(name, ok and "done" or ("failed:\n" .. (res.stderr or ""))),
+            ok and vim.log.levels.INFO or vim.log.levels.ERROR
+          )
+        end)
       end)
-    end,
-  })
+    end)
+  end,
+})
+
+-- 2. Startup plugins -----------------------------------------------------------
+
+vim.pack.add({
+  -- libraries
+  gh("nvim-lua/plenary.nvim"),
+  gh("nvim-tree/nvim-web-devicons"),
+  gh("folke/snacks.nvim"),
+  gh("nvim-neorg/lua-utils.nvim"), -- neorg deps (were luarocks under lazy.nvim)
+  gh("MunifTanjim/nui.nvim"),
+  gh("nvim-neotest/nvim-nio"),
+  gh("pysan3/pathlib.nvim"),
+
+  -- ui
+  gh("lukas-reineke/indent-blankline.nvim"),
+  gh("b0o/incline.nvim"),
+  gh("tzachar/local-highlight.nvim"),
+  gh("nvim-lualine/lualine.nvim"),
+  gh("AndreM222/copilot-lualine"),
+  gh("chentoast/marks.nvim"),
+  gh("rcarriga/nvim-notify"),
+  gh("xiyaowong/nvim-transparent"),
+  gh("j-hui/fidget.nvim"),
+
+  -- editing / navigation
+  gh("windwp/nvim-autopairs"),
+  gh("kylechui/nvim-surround"),
+  gh("smoka7/hop.nvim"),
+  gh("nacro90/numb.nvim"),
+  { src = gh("theprimeagen/harpoon"), version = "harpoon2" },
+  gh("nvim-telescope/telescope.nvim"),
+  gh("natecraddock/telescope-zf-native.nvim"),
+  gh("Juksuu/worktrees.nvim"),
+  gh("lewis6991/gitsigns.nvim"),
+
+  -- treesitter / notes
+  { src = gh("nvim-treesitter/nvim-treesitter"), version = "main" },
+  { src = gh("nvim-neorg/neorg"), version = vim.version.range("*") },
+
+  -- lsp / completion / formatting
+  gh("neovim/nvim-lspconfig"),
+  gh("SmiteshP/nvim-navic"),
+  gh("folke/lazydev.nvim"),
+  gh("nvimtools/none-ls.nvim"),
+  gh("hrsh7th/nvim-cmp"),
+  gh("hrsh7th/cmp-nvim-lsp"),
+  gh("hrsh7th/cmp-buffer"),
+  gh("hrsh7th/cmp-path"),
+  gh("hrsh7th/cmp-nvim-lua"),
+  gh("hrsh7th/cmp-nvim-lsp-signature-help"),
+  { src = gh("L3MON4D3/LuaSnip"), version = vim.version.range("2.*") },
+  gh("saadparwaiz1/cmp_luasnip"),
+  gh("onsails/lspkind.nvim"),
+
+  -- languages
+  gh("ray-x/go.nvim"),
+  gh("ray-x/guihua.lua"),
+  gh("mfussenegger/nvim-jdtls"),
+
+  -- ai
+  gh("CopilotC-Nvim/CopilotChat.nvim"),
+}, { confirm = false })
+
+-- 3. Deferred plugins ----------------------------------------------------------
+--   cmd         user command(s) that load the plugin on first use
+--   colorscheme load on `:colorscheme <any scheme in the plugin's colors/>`
+--   event       { event, pattern } autocmd that loads the plugin once
+--   deps        deferred plugins to load first
+--   setup       module to require after loading (lua/plugins/<name>.lua)
+
+local deferred = {
+  { "goolord/alpha-nvim", cmd = "Alpha", setup = "plugins.dashboard" },
+  { "stevearc/oil.nvim", cmd = "Oil", setup = "plugins.oil" },
+  { "zbirenbaum/copilot.lua", cmd = "Copilot", deps = { "copilot-lsp" }, setup = "plugins.copilot" },
+  { "copilotlsp-nvim/copilot-lsp" },
+  { "tpope/vim-fugitive", cmd = "Git" },
+  { "rbong/vim-flog", cmd = "Flog", deps = { "vim-fugitive" } },
+  { "kdheepak/lazygit.nvim", cmd = "LazyGit" },
+  { "ellisonleao/glow.nvim", cmd = "Glow", setup = "plugins.glow" },
+  { "Asheq/close-buffers.vim", cmd = "Bdelete" },
+  { "norcalli/nvim-colorizer.lua", cmd = "ColorizerToggle" },
+  {
+    "nvim-treesitter/nvim-treesitter-context",
+    cmd = { "TSContextToggle", "TSContextEnable" },
+    setup = "plugins.treesitter-context",
+  },
+  { "Glench/Vim-Jinja2-Syntax", event = { "BufNew", "*.sql.jinja2" } },
+
+  { "folke/tokyonight.nvim", colorscheme = true, setup = "plugins.tokyonight" },
+  { "ellisonleao/gruvbox.nvim", colorscheme = true, setup = "plugins.gruvbox" },
+  { "scottmckendry/cyberdream.nvim", colorscheme = true, setup = "plugins.cyberdream" },
+  { "polirritmico/monokai-nightasty.nvim", colorscheme = true, setup = "plugins.monokai-nightasty" },
+  { "sainnhe/sonokai", colorscheme = true, setup = "plugins.sonokai" },
+}
+
+local by_name = {} ---@type table<string, table>
+for _, p in ipairs(deferred) do
+  p.name = p[1]:match("[^/]+$")
+  by_name[p.name] = p
 end
 
-collect()
-setup_build_hook()
+-- Install only: `load` is a no-op so nothing lands on 'runtimepath' yet
+vim.pack.add(
+  vim.tbl_map(function(p)
+    return gh(p[1])
+  end, deferred),
+  { confirm = false, load = function() end }
+)
 
-local specs = {}
-for _, name in ipairs(order) do
-  local p = plugins[name]
-  if p.src then
-    specs[#specs + 1] = { src = p.src, name = name, version = to_version(p.spec) }
+local opt_dir = vim.fn.stdpath("data") .. "/site/pack/core/opt/"
+local loaded = {} ---@type table<string, boolean>
+
+--- Load a deferred plugin: deps, drop its command stubs, :packadd, setup.
+---@param name string
+local function load(name)
+  local p = by_name[name]
+  if loaded[name] then
+    return
   end
-end
--- Only register on disk / install here; loading is done below
-vim.pack.add(specs, { confirm = false, load = function() end })
-
-for _, name in ipairs(order) do
-  local init = plugins[name].spec.init
-  if type(init) == "function" then
-    safe(name .. " init", init, plugins[name].spec)
+  loaded[name] = true
+  for _, cmd in ipairs(p.cmds or {}) do
+    pcall(vim.api.nvim_del_user_command, cmd)
   end
-end
-
-for _, name in ipairs(order) do
-  local p = plugins[name]
-  if p.deferred then
-    setup_triggers(p)
+  for _, dep in ipairs(p.deps or {}) do
+    load(dep)
   end
-end
-setup_colorschemes()
-
--- 1) every eager plugin on 'runtimepath' before any config runs
-local startup = vim.v.vim_did_enter == 0
-for _, name in ipairs(order) do
-  if not plugins[name].deferred then
-    activate(plugins[name], startup)
+  vim.cmd.packadd(name)
+  -- :packadd only sources plugin/; after/plugin/ must be sourced by hand
+  for _, f in ipairs(vim.fn.glob(opt_dir .. name .. "/after/plugin/**/*.{vim,lua}", false, true)) do
+    vim.cmd.source(vim.fn.fnameescape(f))
   end
-end
--- 2) configs: plain plugins first, then the ones lazy.nvim loaded on
---    event/ft/keys (they ran after all startup plugins there too)
-local function triggered(p)
-  return p.spec.event ~= nil or p.spec.ft ~= nil or p.spec.keys ~= nil
-end
-for pass = 1, 2 do
-  for _, name in ipairs(order) do
-    local p = plugins[name]
-    if not p.deferred and triggered(p) == (pass == 2) then
-      M.load(name, startup)
+  if p.setup then
+    local ok, err = pcall(require, p.setup)
+    if not ok then
+      vim.notify(("pack: %s: %s"):format(p.setup, err), vim.log.levels.ERROR)
     end
   end
 end
 
-M.plugins = plugins
-return M
+-- Placeholder command: load the plugin, then re-run the command for real
+local function stub_command(name, cmd)
+  vim.api.nvim_create_user_command(cmd, function(ev)
+    load(name)
+    local c = { cmd = cmd, bang = ev.bang or nil, mods = ev.smods, args = ev.fargs }
+    if ev.range == 1 then
+      c.range = { ev.line1 }
+    elseif ev.range == 2 then
+      c.range = { ev.line1, ev.line2 }
+    end
+    vim.cmd(c)
+  end, {
+    bang = true,
+    range = true,
+    nargs = "*",
+    complete = function(_, line)
+      load(name)
+      return vim.fn.getcompletion(line, "cmdline")
+    end,
+  })
+end
+
+local colorschemes = {} ---@type table<string, string> scheme -> plugin name
+
+for _, p in ipairs(deferred) do
+  p.cmds = type(p.cmd) == "string" and { p.cmd } or p.cmd
+  for _, cmd in ipairs(p.cmds or {}) do
+    stub_command(p.name, cmd)
+  end
+
+  if p.event then
+    vim.api.nvim_create_autocmd(p.event[1], {
+      pattern = p.event[2],
+      once = true,
+      callback = function()
+        load(p.name)
+      end,
+    })
+  end
+
+  local colors_dir = opt_dir .. p.name .. "/colors"
+  if p.colorscheme and vim.fn.isdirectory(colors_dir) == 1 then
+    for file in vim.fs.dir(colors_dir) do
+      colorschemes[(file:gsub("%.%w+$", ""))] = p.name
+    end
+  end
+end
+
+vim.api.nvim_create_autocmd("ColorSchemePre", {
+  group = vim.api.nvim_create_augroup("eps-pack-colors", { clear = true }),
+  callback = function(ev)
+    if colorschemes[ev.match] then
+      load(colorschemes[ev.match])
+    end
+  end,
+})

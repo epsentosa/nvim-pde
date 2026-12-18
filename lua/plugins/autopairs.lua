@@ -1,5 +1,1 @@
-return {
-  'windwp/nvim-autopairs',
-  event = 'VeryLazy',
-  config = true,
-}
+require("nvim-autopairs").setup({})
