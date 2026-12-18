@@ -27,6 +27,8 @@ require("opencode").setup({
     },
   },
   ui = {
+    -- Panel takes 70% of the editor; hide/show it with <leader>og (toggle)
+    window_width = 0.70,
     output = {
       tools = {
         -- Like the opencode TUI: tool calls and thoughts collapsed to their
