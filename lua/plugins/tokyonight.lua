@@ -4,5 +4,9 @@ require("tokyonight").setup({
   terminal_colors = true, -- Configure the colors used when opening a `:terminal` in Neovim
   on_colors = function(colors) end,
   transparent = true,    -- Enable this to disable setting the background color
-  on_highlights = function(highlights, colors) end
+  on_highlights = function(highlights, colors)
+    -- Inline `code` as plain green text (no block bg), like the opencode TUI
+    highlights["@markup.raw.markdown_inline"] = { fg = colors.green, bg = "NONE" }
+    highlights.RenderMarkdownCodeInline = { fg = colors.green, bg = "NONE" }
+  end,
 })
