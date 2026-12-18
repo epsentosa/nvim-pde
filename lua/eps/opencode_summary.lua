@@ -2,10 +2,12 @@
 --
 -- While tool output / reasoning output are hidden (config.ui.output.tools.
 -- show_output / show_reasoning_output = false), tool calls, thoughts and patches
--- are not rendered at all. Instead the next assistant text gets one summary line
--- such as "+ 1 edit, 2 thoughts, 1 read", like the opencode TUI.
--- <leader>ott / <leader>otr (toggle tool / reasoning output) bring the full
--- step-by-step view back.
+-- are not rendered where they happen. Instead the next assistant text starts
+-- with one summary line such as "+ 1 edit, 2 thoughts, 1 read", like the
+-- opencode TUI. <CR> / za on that line expands the steps right below it
+-- ("- ..."), pressing it again collapses them.
+-- <leader>ott / <leader>otr (toggle tool / reasoning output) still switch to the
+-- plugin's full step-by-step view.
 --
 -- Implemented by wrapping formatter.format_part (the renderer calls it through
 -- the module table), so the plugin itself is untouched.
@@ -29,6 +31,11 @@ local tool = { "tool", "tools" }
 -- Tools that need user interaction stay visible
 local always_show = { question = true }
 
+-- text part id -> true when its steps are expanded
+local expanded = {}
+-- text part id -> true when it carries a summary line (its first line)
+local summarized = {}
+
 local function tools_cfg()
   return require("opencode.config").ui.output.tools
 end
@@ -42,7 +49,7 @@ local function hidden_category(part)
   if part.kind == "tool" and not always_show[part.name] then
     return not cfg.show_output and (categories[part.name] or tool) or nil
   end
-  if part.kind == "patch" then
+  if part.kind == "patch" and part.hash then
     return not cfg.show_output and categories.patch or nil
   end
 end
@@ -51,13 +58,18 @@ local function is_text(part)
   return part.kind == "text" and part.text and vim.trim(part.text) ~= ""
 end
 
---- Count the hidden parts between the previous text/user message and `part`.
----@return string|nil summary
-local function summary_before(part, message)
+local function current_ctx()
   local ok, contexts = pcall(require, "opencode.ui.renderer.ctx")
-  local entries = ok and contexts.current().entries or nil
+  return ok and contexts.current() or nil
+end
+
+--- Hidden parts between the previous text / user message and `part`.
+---@return { part: table, message: table, cat: table }[]
+local function steps_before(part, message)
+  local ctx = current_ctx()
+  local entries = ctx and ctx.entries
   if not entries then
-    return nil
+    return {}
   end
 
   local msg_idx
@@ -68,20 +80,10 @@ local function summary_before(part, message)
     end
   end
   if not msg_idx then
-    return nil
+    return {}
   end
 
-  local counts, order = {}, {}
-  local function count(cat)
-    local key = cat[1]
-    if not counts[key] then
-      counts[key] = { n = 0, cat = cat }
-      table.insert(order, key)
-    end
-    counts[key].n = counts[key].n + 1
-  end
-
-  -- Walk backwards: this message's earlier parts, then earlier assistant messages
+  local steps = {}
   local started = false
   for i = msg_idx, 1, -1 do
     local entry = entries[i]
@@ -100,24 +102,99 @@ local function summary_before(part, message)
       else
         local cat = hidden_category(p)
         if cat then
-          count(cat)
+          table.insert(steps, 1, { part = p, message = entry, cat = cat })
         end
       end
     end
     started = true
   end
   ::done::
+  return steps
+end
 
-  if #order == 0 then
-    return nil
+local function summary_text(steps)
+  local counts, order = {}, {}
+  for _, s in ipairs(steps) do
+    local key = s.cat[1]
+    if not counts[key] then
+      counts[key] = { n = 0, cat = s.cat }
+      table.insert(order, key)
+    end
+    counts[key].n = counts[key].n + 1
   end
-  -- Reverse to first-seen order
   local chunks = {}
-  for k = #order, 1, -1 do
-    local c = counts[order[k]]
+  for _, key in ipairs(order) do
+    local c = counts[key]
     table.insert(chunks, string.format("%d %s", c.n, c.n == 1 and c.cat[1] or c.cat[2]))
   end
-  return "+ " .. table.concat(chunks, ", ")
+  return table.concat(chunks, ", ")
+end
+
+--- Append `src` to `dst`, shifting all line references.
+local function append_output(dst, src)
+  local off = #dst.lines
+  for _, l in ipairs(src.lines) do
+    table.insert(dst.lines, l)
+  end
+  for idx, marks in pairs(src.extmarks or {}) do
+    dst.extmarks[idx + off] = dst.extmarks[idx + off] or {}
+    vim.list_extend(dst.extmarks[idx + off], marks)
+  end
+  for _, r in ipairs(src.fold_ranges or {}) do
+    table.insert(dst.fold_ranges, { from = r.from + off, to = r.to + off })
+  end
+  for _, a in ipairs(src.actions or {}) do
+    a = vim.deepcopy(a)
+    if a.display_line then
+      a.display_line = a.display_line + off
+    end
+    if a.range then
+      a.range = { from = a.range.from + off, to = a.range.to + off }
+    end
+    table.insert(dst.actions, a)
+  end
+  for _, t in ipairs(src.targets or {}) do
+    t = vim.deepcopy(t)
+    if t.range and t.range.line then
+      t.range.line = t.range.line + off
+    end
+    table.insert(dst.targets, t)
+  end
+end
+
+--- Toggle the summary under the cursor. Returns false when the cursor is not
+--- on a summary line.
+---@return boolean
+function M.toggle_at_cursor()
+  local ctx = current_ctx()
+  if not ctx or not ctx.render_state then
+    return false
+  end
+  local win = vim.api.nvim_get_current_win()
+  local row = vim.api.nvim_win_get_cursor(win)[1]
+  local rendered
+  for _, line in ipairs({ row - 1, row }) do
+    local r = ctx.render_state:get_part_at_line(line)
+    if r and r.part and summarized[r.part.id] and r.line_start == line then
+      rendered = r
+      break
+    end
+  end
+  if not rendered then
+    return false
+  end
+  local id = rendered.part.id
+  expanded[id] = not expanded[id] or nil
+  require("opencode.ui.ui").render_output_from_cache()
+  -- Keep the cursor on the same summary line
+  vim.schedule(function()
+    local r = ctx.render_state:get_part(id)
+    if r and r.line_start and vim.api.nvim_win_is_valid(win) then
+      local start = r.line_start + (row - rendered.line_start)
+      pcall(vim.api.nvim_win_set_cursor, win, { start, 0 })
+    end
+  end)
+  return true
 end
 
 function M.setup()
@@ -135,7 +212,7 @@ function M.setup()
       return format_part(part, message, is_last_part, context)
     end
 
-    -- Hidden step: render nothing (keep a message-level error visible)
+    -- Hidden step: render nothing here (keep a message-level error visible)
     if hidden_category(part) then
       local output = Output.new()
       if is_last_part and message.error then
@@ -146,19 +223,32 @@ function M.setup()
       return output
     end
 
-    local output = format_part(part, message, is_last_part, context)
-    if is_text(part) then
-      local ok, summary = pcall(summary_before, part, message)
-      if ok and summary then
-        -- Virtual lines above the reply: no buffer lines shift, so the
-        -- plugin's folds/actions/targets stay valid
-        output:add_extmark(0, {
-          virt_lines = { { { summary, "OpencodeHint" } }, { { "" } } },
-          virt_lines_above = true,
-          priority = 5,
-        })
+    if not is_text(part) then
+      return format_part(part, message, is_last_part, context)
+    end
+
+    local ok, steps = pcall(steps_before, part, message)
+    if not ok or #steps == 0 then
+      summarized[part.id] = nil
+      return format_part(part, message, is_last_part, context)
+    end
+
+    -- Summary line (+ collapsed / - expanded), optional steps, then the text
+    summarized[part.id] = true
+    local open = expanded[part.id]
+    local output = Output.new()
+    output:add_line((open and "- " or "+ ") .. summary_text(steps))
+    output:add_extmark(0, { line_hl_group = "OpencodeHint", priority = 5 })
+    output:add_empty_line()
+    if open then
+      for _, s in ipairs(steps) do
+        local okp, sub = pcall(format_part, s.part, s.message, false, context)
+        if okp and sub then
+          append_output(output, sub)
+        end
       end
     end
+    append_output(output, format_part(part, message, is_last_part, context))
     return output
   end
 end

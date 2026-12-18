@@ -25,6 +25,25 @@ require("opencode").setup({
     editor = {
       ["<leader>om"] = { "switch_mode", desc = "Opencode: cycle agent (plan/build)" },
     },
+    output_window = {
+      -- On a "+ 1 edit, 2 thoughts" summary line: expand/collapse its steps
+      ["<CR>"] = {
+        function()
+          if not require("eps.opencode_summary").toggle_at_cursor() then
+            require("opencode.api").jump_to_target_at_cursor()
+          end
+        end,
+        desc = "Toggle step summary / jump to target at cursor",
+      },
+      ["za"] = {
+        function()
+          if not require("eps.opencode_summary").toggle_at_cursor() then
+            pcall(vim.cmd, "normal! za")
+          end
+        end,
+        desc = "Toggle step summary / fold",
+      },
+    },
   },
   ui = {
     -- Panel takes 70% of the editor; hide/show it with <leader>og (toggle)
