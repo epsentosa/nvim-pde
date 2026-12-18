@@ -48,8 +48,16 @@ require("opencode").setup({
       -- No Alt (<M-…>) keys: Option doesn't reach nvim in this terminal
       ["<M-i>"] = false,
       ["<M-r>"] = false,
+      -- Like the TUI: Shift+Tab switches agent (build <-> plan)
+      ["<S-Tab>"] = { "switch_mode", mode = { "n" }, desc = "Switch agent (build/plan)" },
     },
     input_window = {
+      ["<S-Tab>"] = {
+        "switch_mode",
+        mode = { "n", "i" },
+        desc = "Switch agent (build/plan)",
+        defer_to_completion = true,
+      },
       ["<M-i>"] = false,
       ["<M-r>"] = false,
       ["<M-m>"] = false,
@@ -88,3 +96,4 @@ require("opencode").setup({
 
 require("eps.opencode_summary").setup()
 require("eps.opencode_model").setup() -- model display names (with version) in headers
+require("eps.opencode_picker").setup() -- <leader>os: no preview, confirm before delete

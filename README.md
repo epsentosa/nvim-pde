@@ -83,7 +83,11 @@ look and behave like the opencode TUI:
   (reasoning) show every step again.
 - **Markdown is rendered:** bold, green inline `code`, and plain purple `-` list
   markers.
-- **`<leader>om`** cycles the agent (plan / build).
+- **`<leader>om`** cycles the agent (plan / build). Inside the panel,
+  `<S-Tab>` does the same, like the TUI.
+- **Sessions** (`<leader>os`): no preview pane, and `<C-d>` asks before
+  deleting.
+- **No Alt keys** in the panel. The plugin's `<M-*>` defaults are disabled.
 - **Model names** show with their version, e.g. `claude-agent · Claude Opus 5.5`.
 - **No automatic context:** the open file and its diagnostics are **not**
   attached to prompts. Only `@` mentions and selections are sent.
