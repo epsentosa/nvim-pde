@@ -8,5 +8,7 @@ require("tokyonight").setup({
     -- Inline `code` as plain green text (no block bg), like the opencode TUI
     highlights["@markup.raw.markdown_inline"] = { fg = colors.green, bg = "NONE" }
     highlights.RenderMarkdownCodeInline = { fg = colors.green, bg = "NONE" }
+    -- List "-" markers in purple instead of orange dots (opencode panel)
+    highlights.RenderMarkdownBullet = { fg = colors.magenta }
   end,
 })

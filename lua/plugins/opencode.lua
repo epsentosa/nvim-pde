@@ -6,6 +6,8 @@
 require("render-markdown").setup({
   anti_conceal = { enabled = false },
   file_types = { "opencode_output" },
+  -- Keep list markers as a plain "-" like the opencode TUI (colour: tokyonight.lua)
+  bullet = { icons = { "-" } },
 })
 
 -- opencode.nvim only registers `markdown` as the language of its buffers; start
