@@ -15,7 +15,6 @@ end
 
 -- Plugin name -> shell command (run in the plugin dir) or ":ex command"
 local builds = {
-  ["CopilotChat.nvim"] = "make tiktoken",
   ["LuaSnip"] = "make install_jsregexp",
   ["nvim-treesitter"] = ":TSUpdate",
   ["go.nvim"] = ':lua require("go.install").update_all_sync()',
@@ -106,10 +105,6 @@ vim.pack.add({
   -- languages
   gh("ray-x/go.nvim"),
   gh("ray-x/guihua.lua"),
-  gh("mfussenegger/nvim-jdtls"),
-
-  -- ai
-  gh("CopilotC-Nvim/CopilotChat.nvim"),
 }, { confirm = false })
 
 -- 3. Deferred plugins ----------------------------------------------------------
@@ -127,10 +122,7 @@ local deferred = {
   { "tpope/vim-fugitive", cmd = "Git" },
   { "rbong/vim-flog", cmd = "Flog", deps = { "vim-fugitive" } },
   { "kdheepak/lazygit.nvim", cmd = "LazyGit" },
-  { "ellisonleao/glow.nvim", cmd = "Glow", setup = "plugins.glow" },
   { "Asheq/close-buffers.vim", cmd = "Bdelete" },
-  { "norcalli/nvim-colorizer.lua", cmd = "ColorizerToggle" },
-  { "Glench/Vim-Jinja2-Syntax", event = { "BufNew", "*.sql.jinja2" } },
 
   { "folke/tokyonight.nvim", colorscheme = true, setup = "plugins.tokyonight" },
   { "ellisonleao/gruvbox.nvim", colorscheme = true, setup = "plugins.gruvbox" },

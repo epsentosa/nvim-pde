@@ -20,7 +20,6 @@ local has_customs = vim.uv.fs_stat(customs) ~= nil
 
 for _, mod in ipairs({
   "blankline",
-  "copilot-chat",
   has_customs and "customs" or false,
   "incline",
   "local-highlight",

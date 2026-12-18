@@ -33,7 +33,8 @@ lua/eps/
 lua/plugins/
   init.lua                   configures startup plugins, in a fixed order
   <name>.lua                 plain setup code for one plugin (no spec tables)
-after/ftplugin/java.lua      jdtls start
+after/ftplugin/*.lua         per-filetype settings
+after/lsp/*.lua              native vim.lsp server configs
 nvim-pack-lock.json          vim.pack lockfile (gitignored, like lazy-lock.json was)
 ```
 
@@ -116,7 +117,7 @@ Do **not** add it to `lua/plugins/init.lua`.
 3. **Loading a deferred plugin at startup changes behaviour.** E.g. copilot.lua
    would start suggesting and take `<Tab>`; alpha's own VimEnter would open the
    dashboard twice; oil would hijack `nvim .` (netrw today); monokai's config sets
-   `background=light`; Vim-Jinja2-Syntax's ftdetect retypes `.html` / `.j2` files.
+   `background=light`.
 4. **Stub commands and deps.** A dependency (e.g. `vim-fugitive` for `vim-flog`)
    must itself be a `deferred` entry so its stub (`:Git`) is removed before the
    real command is defined.
@@ -139,5 +140,5 @@ Do **not** add it to `lua/plugins/init.lua`.
    user commands, autocmds (event/group/pattern/desc), `:messages`.
    The diff must be empty unless a change was requested.
 5. Deferred triggers: `:Oil`, `:Flog` (loads fugitive), `:Copilot`,
-   `:colorscheme gruvbox`, open `*.sql.jinja2`; plus norg parser, LuaSnip
+   `:colorscheme gruvbox`; plus norg parser, LuaSnip
    jsregexp, telescope zf-native.
