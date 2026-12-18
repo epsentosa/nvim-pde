@@ -30,12 +30,18 @@ require("opencode").setup({
     -- Panel takes 70% of the editor; hide/show it with <leader>og (toggle)
     window_width = 0.70,
     output = {
+      -- Like the TUI: no repeated "BUILD model" header for each step
+      compact_assistant_headers = "hidden",
       tools = {
-        -- Like the opencode TUI: tool calls and thoughts collapsed to their
-        -- header line (folds; open with za / zo, close with zc)
+        -- Like the opencode TUI: tool calls and thoughts are hidden and
+        -- summarised as "+ 1 edit, 2 thoughts" (see eps.opencode_summary).
+        -- <leader>ott / <leader>otr show the full step-by-step view again.
         show_output = false,
         show_reasoning_output = false,
       },
     },
   },
+  debug = { show_ids = false }, -- no [msg_...] ids in headers
 })
+
+require("eps.opencode_summary").setup()
