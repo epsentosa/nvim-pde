@@ -31,6 +31,7 @@ for _, mod in ipairs({
   "telescope",
   "transparent",
   "worktrees",
+  "opencode",
   -- lazy.nvim used to load these on event/ft/keys
   "autopairs",
   "fidget",

@@ -105,6 +105,10 @@ vim.pack.add({
   -- languages
   gh("ray-x/go.nvim"),
   gh("ray-x/guihua.lua"),
+
+  -- ai
+  gh("sudo-tee/opencode.nvim"),
+  gh("MeanderingProgrammer/render-markdown.nvim"), -- opencode output rendering
 }, { confirm = false })
 
 -- 3. Deferred plugins ----------------------------------------------------------
