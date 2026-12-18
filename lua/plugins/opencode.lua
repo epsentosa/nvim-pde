@@ -63,6 +63,12 @@ require("opencode").setup({
     },
   },
   debug = { show_ids = false }, -- no [msg_...] ids in headers
+  hooks = {
+    -- Footer shows "claude-agent · Claude Opus 5.5" instead of the raw id
+    on_footer_render = function(segments)
+      return require("eps.opencode_model").footer_hook(segments)
+    end,
+  },
   -- Don't attach the file/diagnostics of whatever buffer is open; only what is
   -- added explicitly (@ mentions, visual selection) goes with the prompt
   context = {
@@ -72,3 +78,4 @@ require("opencode").setup({
 })
 
 require("eps.opencode_summary").setup()
+require("eps.opencode_model").setup() -- model display names (with version) in headers

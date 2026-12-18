@@ -84,6 +84,7 @@ look and behave like the opencode TUI:
 - **Markdown is rendered:** bold, green inline `code`, and plain purple `-` list
   markers.
 - **`<leader>om`** cycles the agent (plan / build).
+- **Model names** show with their version, e.g. `claude-agent · Claude Opus 5.5`.
 - **No automatic context:** the open file and its diagnostics are **not**
   attached to prompts. Only `@` mentions and selections are sent.
 
