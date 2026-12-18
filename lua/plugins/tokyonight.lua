@@ -4,10 +4,5 @@ require("tokyonight").setup({
   terminal_colors = true, -- Configure the colors used when opening a `:terminal` in Neovim
   on_colors = function(colors) end,
   transparent = true,    -- Enable this to disable setting the background color
-  on_highlights = function(highlights, colors)
-    highlights.TreesitterContext = {
-      bg = colors.bg_dark,
-      fg = colors.bg_dark,
-    }
-  end
+  on_highlights = function(highlights, colors) end
 })

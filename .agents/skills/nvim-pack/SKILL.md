@@ -125,10 +125,6 @@ Do **not** add it to `lua/plugins/init.lua`.
 6. **Lockfile auto-repair.** If a plugin dir still exists in
    `site/pack/core/opt/`, vim.pack re-adds it to the lockfile. Remove plugins with
    `:packdel`, not by editing the lockfile.
-7. **Known pre-existing issue:** `<leader>ct` / `<leader>ce` call
-   `TSContextToggle`/`TSContextEnable`, which the pinned nvim-treesitter-context
-   no longer defines (it has `:TSContext toggle|enable`). Same as under lazy.nvim;
-   only fix if asked.
 
 ## 5. Verify every change
 

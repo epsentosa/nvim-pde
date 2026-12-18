@@ -130,11 +130,6 @@ local deferred = {
   { "ellisonleao/glow.nvim", cmd = "Glow", setup = "plugins.glow" },
   { "Asheq/close-buffers.vim", cmd = "Bdelete" },
   { "norcalli/nvim-colorizer.lua", cmd = "ColorizerToggle" },
-  {
-    "nvim-treesitter/nvim-treesitter-context",
-    cmd = { "TSContextToggle", "TSContextEnable" },
-    setup = "plugins.treesitter-context",
-  },
   { "Glench/Vim-Jinja2-Syntax", event = { "BufNew", "*.sql.jinja2" } },
 
   { "folke/tokyonight.nvim", colorscheme = true, setup = "plugins.tokyonight" },
