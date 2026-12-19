@@ -87,6 +87,10 @@ look and behave like the opencode TUI:
   `<S-Tab>` does the same, like the TUI.
 - **Input window, like the TUI:** `<CR>` sends the prompt (it picks the item
   when a completion menu is open); `<S-CR>` / `<M-CR>` add a new line.
+- **Stale-line guard:** works around a plugin bug where the panel's line
+  records drift past the end of the buffer during a stream (error
+  `contextual_actions.lua: Invalid 'line': out of range`). Such hints are
+  skipped and the panel re-renders once to resync.
 - **`<C-t>`** (inside the panel, like the TUI) cycles the model variant, i.e. the
   thinking effort (medium → high → max …).
 - **Session tabs** (inside the panel): `<C-[>` previous, `<C-]>` next. The

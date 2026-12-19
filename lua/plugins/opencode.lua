@@ -185,6 +185,38 @@ require("eps.opencode_summary").setup()
 require("eps.opencode_model").setup() -- model display names (with version) in headers
 require("eps.opencode_picker").setup() -- <leader>os: no preview, confirm before delete
 
+-- Workaround for a plugin bug: while a session streams, the renderer's line
+-- records can drift past the end of the output buffer. Focusing the output
+-- window then draws the "⋮ [R]evert [C]opy [F]ork" hint on a line that doesn't
+-- exist and errors ("contextual_actions.lua: Invalid 'line': out of range").
+-- Skip such hints and re-render once from cache, which rebuilds the line
+-- records so hints and line lookups are correct again.
+do
+  local ca = require("opencode.ui.contextual_actions")
+  local show = ca.show_contextual_actions_menu
+  local last_resync = 0
+  ca.show_contextual_actions_menu = function(buf, actions)
+    if actions and vim.api.nvim_buf_is_valid(buf) then
+      local n = vim.api.nvim_buf_line_count(buf)
+      local valid = vim.tbl_filter(function(a)
+        return not a.display_line or (a.display_line >= 0 and a.display_line < n)
+      end, actions)
+      if #valid < #actions then
+        actions = valid
+        -- At most once per 2s, so a state that stays stale can't loop
+        local now = vim.uv.now()
+        if now - last_resync > 2000 then
+          last_resync = now
+          vim.schedule(function()
+            pcall(require("opencode.ui.ui").render_output_from_cache)
+          end)
+        end
+      end
+    end
+    return show(buf, actions)
+  end
+end
+
 -- Hide one harmless warning: sending a prompt while the agent is still working
 -- merges it into the running turn, and the plugin then can't match replies to
 -- prompts ("Prompt result is unknown: ... multiple inputs delivered in one
