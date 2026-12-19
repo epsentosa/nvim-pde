@@ -44,6 +44,14 @@ vim.api.nvim_create_autocmd("BufEnter", {
   end,
 })
 
+-- Input window: Shift/Alt+Enter insert a line break (Enter submits, see below).
+-- Fed with "n" (no remap) so the line break never triggers the submit mapping,
+-- and "i" (front of the queue) so it lands before keys typed right after it.
+local function newline()
+  local key = vim.api.nvim_get_mode().mode:sub(1, 1) == "i" and "<CR>" or "o"
+  vim.api.nvim_feedkeys(vim.keycode(key), "ni", false)
+end
+
 require("opencode").setup({
   preferred_picker = "telescope",
   keymap = {
@@ -103,6 +111,19 @@ require("opencode").setup({
       ["<C-]>"] = { "next_session_tab", mode = { "n" }, desc = "Next session tab" },
     },
     input_window = {
+      -- Like the TUI: Enter sends, Shift/Alt+Enter add a new line. Lowercase
+      -- "<cr>"/"<S-cr>" on purpose: same table keys as the plugin's defaults,
+      -- so these replace them instead of both being merged in.
+      -- defer_to_completion: with a completion menu open, Enter picks the item.
+      ["<cr>"] = {
+        "submit_input_prompt",
+        mode = { "n", "i" },
+        desc = "Submit prompt",
+        defer_to_completion = true,
+      },
+      ["<S-cr>"] = { newline, mode = { "n", "i" }, desc = "New line" },
+      -- Mapped so Neovim doesn't split Alt+Enter into <Esc><CR> (= submit)
+      ["<M-cr>"] = { newline, mode = { "n", "i" }, desc = "New line" },
       ["<S-Tab>"] = {
         "switch_mode",
         mode = { "n", "i" },
