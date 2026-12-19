@@ -53,12 +53,28 @@ require("opencode").setup({
       ["<M-r>"] = false,
       -- Like the TUI: Shift+Tab switches agent (build <-> plan)
       ["<S-Tab>"] = { "switch_mode", mode = { "n" }, desc = "Switch agent (build/plan)" },
+      -- Like the TUI's Ctrl+P: floating list of all opencode keymaps
+      ["<C-p>"] = {
+        function()
+          require("eps.opencode_palette").open()
+        end,
+        mode = { "n" },
+        desc = "Opencode keymap palette",
+      },
     },
     input_window = {
       ["<S-Tab>"] = {
         "switch_mode",
         mode = { "n", "i" },
         desc = "Switch agent (build/plan)",
+        defer_to_completion = true,
+      },
+      ["<C-p>"] = {
+        function()
+          require("eps.opencode_palette").open()
+        end,
+        mode = { "n", "i" },
+        desc = "Opencode keymap palette",
         defer_to_completion = true,
       },
       ["<M-i>"] = false,
