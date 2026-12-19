@@ -93,7 +93,7 @@ look and behave like the opencode TUI:
 - **`<C-p>` keymap palette** (inside the panel, like the TUI's Ctrl+P): a
   floating, searchable list of every opencode keymap. Pick one to run it.
 - **Sessions** (`<leader>os`): no preview pane, and `<C-d>` asks before
-  deleting.
+  deleting. A deleted session's tab is closed too.
 - **No Alt keys** in the panel. The plugin's `<M-*>` defaults are disabled.
 - **Model names** show with their version, e.g. `claude-agent · Claude Opus 5.5`.
 - **No automatic context:** the open file and its diagnostics are **not**
