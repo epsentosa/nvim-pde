@@ -163,3 +163,20 @@ require("opencode").setup({
 require("eps.opencode_summary").setup()
 require("eps.opencode_model").setup() -- model display names (with version) in headers
 require("eps.opencode_picker").setup() -- <leader>os: no preview, confirm before delete
+
+-- Hide one harmless warning: sending a prompt while the agent is still working
+-- merges it into the running turn, and the plugin then can't match replies to
+-- prompts ("Prompt result is unknown: ... multiple inputs delivered in one
+-- execution"). The message is still delivered. It stays in the plugin's log
+-- file (if logging is enabled); every other opencode notification is untouched.
+do
+  local log = require("opencode.log")
+  local notify = log.notify
+  log.notify = function(msg, level)
+    if type(msg) == "string" and msg:find("multiple inputs delivered in one execution", 1, true) then
+      pcall(log.warn, "%s", msg)
+      return
+    end
+    return notify(msg, level)
+  end
+end
