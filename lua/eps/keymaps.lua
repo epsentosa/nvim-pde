@@ -122,11 +122,14 @@ function M.default_keymaps()
   keymap("n", "<leader>hh", telescope.highlights, { desc = "highlights" })
 
   -- Diagnostic keymaps
+  local function diag_float(_, bufnr)
+    vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false })
+  end
   keymap("n", "[d", function ()
-    vim.diagnostic.jump({ count = -1, float = true })
+    vim.diagnostic.jump({ count = -1, on_jump = diag_float })
   end)
   keymap("n", "]d", function ()
-    vim.diagnostic.jump({ count = 1, float = true })
+    vim.diagnostic.jump({ count = 1, on_jump = diag_float })
   end)
   keymap("n", "<leader>df", vim.diagnostic.open_float)
   keymap("n", "<leader>q", vim.diagnostic.setloclist)
