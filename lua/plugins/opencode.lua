@@ -61,6 +61,8 @@ require("opencode").setup({
         mode = { "n" },
         desc = "Opencode keymap palette",
       },
+      -- Like the TUI's Ctrl+T: cycle model variant (thinking effort)
+      ["<C-t>"] = { "cycle_variant", mode = { "n" }, desc = "Cycle model variant (thinking effort)" },
     },
     input_window = {
       ["<S-Tab>"] = {
@@ -75,6 +77,12 @@ require("opencode").setup({
         end,
         mode = { "n", "i" },
         desc = "Opencode keymap palette",
+        defer_to_completion = true,
+      },
+      ["<C-t>"] = {
+        "cycle_variant",
+        mode = { "n", "i" },
+        desc = "Cycle model variant (thinking effort)",
         defer_to_completion = true,
       },
       ["<M-i>"] = false,

@@ -85,6 +85,8 @@ look and behave like the opencode TUI:
   markers.
 - **`<leader>om`** cycles the agent (plan / build). Inside the panel,
   `<S-Tab>` does the same, like the TUI.
+- **`<C-t>`** (inside the panel, like the TUI) cycles the model variant, i.e. the
+  thinking effort (medium → high → max …).
 - **`<C-p>` keymap palette** (inside the panel, like the TUI's Ctrl+P): a
   floating, searchable list of every opencode keymap. Pick one to run it.
 - **Sessions** (`<leader>os`): no preview pane, and `<C-d>` asks before
