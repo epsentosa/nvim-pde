@@ -74,7 +74,7 @@ first use (`cmd`, `colorscheme` or `event` stubs).
 [sudo-tee/opencode.nvim](https://github.com/sudo-tee/opencode.nvim) is tuned to
 look and behave like the opencode TUI:
 
-- **The panel** takes 70% of the width. Toggle it with `<leader>og` to hide it
+- **The panel** takes 70% of the width. Toggle it with `<C-\>` to hide it
   completely while coding.
 - **Tool calls and thoughts** are hidden. Each reply starts with a summary line,
   for example `+ 1 edit, 2 thoughts, 1 read`. Press `<CR>` or `za` on that line

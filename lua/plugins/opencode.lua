@@ -26,6 +26,9 @@ require("opencode").setup({
   keymap = {
     editor = {
       ["<leader>om"] = { "switch_mode", desc = "Opencode: cycle agent (plan/build)" },
+      -- Fast show/hide of the panel (normal mode; <C-\><C-n> in :terminal unaffected)
+      ["<C-\\>"] = { "toggle", mode = { "n" }, desc = "Opencode: toggle panel" },
+      ["<leader>og"] = false,
     },
     output_window = {
       -- On a "+ 1 edit, 2 thoughts" summary line: expand/collapse its steps
@@ -65,7 +68,7 @@ require("opencode").setup({
     },
   },
   ui = {
-    -- Panel takes 70% of the editor; hide/show it with <leader>og (toggle)
+    -- Panel takes 70% of the editor; hide/show it with <C-\> (toggle)
     window_width = 0.70,
     output = {
       -- Like the TUI: no repeated "BUILD model" header for each step
