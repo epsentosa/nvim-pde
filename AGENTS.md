@@ -15,10 +15,9 @@ plugins, keymaps or startup behaviour.
 - Plugins are declared only in `lua/eps/pack.lua`; config lives in
   `lua/plugins/<name>.lua` as plain code; startup config order is
   `lua/plugins/init.lua`.
-- Never commit local-only files:
-  - `lua/plugins/customs.lua`
-  - `lua/eps/command/btj-ac-playground.lua`
-  - the `btj-ac-playground` line in `lua/eps/command/init.lua`
+- Commit only the changes you made in the current task. Stage files (or
+  hunks) explicitly; never use `git add -A`, `git add .` or `git commit -a`.
+  Leave any other modified or untracked files alone.
 - `nvim-pack-lock.json` and `lazy-lock.json` are gitignored.
 - Branches: work on `main`; `lazy_plugins` is the old lazy.nvim-era branch. Do
   not push or change GitHub settings unless asked.
