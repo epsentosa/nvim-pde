@@ -21,6 +21,29 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
+-- <C-[> = previous session tab, inside the panel only (normal mode).
+-- Set here instead of in the plugin's keymap table: the plugin treats <C-[> and
+-- <Esc> as the same key (both are "\27" raw), so it would silently skip one of
+-- them. Neovim itself keeps them apart when the terminal supports it (Rex does).
+-- Because of that same check, <Esc> ("close", the plugin default) is set here
+-- too, so it survives no matter which of the two gets mapped first.
+-- Normal mode only: in terminals that can't tell them apart, an insert-mode
+-- <C-[> would hijack <Esc>.
+vim.api.nvim_create_autocmd("BufEnter", {
+  group = vim.api.nvim_create_augroup("eps-opencode-tabs", { clear = true }),
+  callback = function(ev)
+    local ft = vim.bo[ev.buf].filetype
+    if ft == "opencode" or ft == "opencode_output" then
+      vim.keymap.set("n", "<Esc>", function()
+        require("opencode.api").close()
+      end, { buffer = ev.buf, silent = true, desc = "Close Opencode windows" })
+      vim.keymap.set("n", "<C-[>", function()
+        require("opencode.api").prev_session_tab()
+      end, { buffer = ev.buf, silent = true, desc = "Previous session tab" })
+    end
+  end,
+})
+
 require("opencode").setup({
   preferred_picker = "telescope",
   keymap = {
@@ -29,6 +52,19 @@ require("opencode").setup({
       -- Fast show/hide of the panel (normal mode; <C-\><C-n> in :terminal unaffected)
       ["<C-\\>"] = { "toggle", mode = { "n" }, desc = "Opencode: toggle panel" },
       ["<leader>og"] = false,
+      -- Session tabs are switched with <C-[> / <C-]> inside the panel instead
+      ["<leader>o<"] = false,
+      ["<leader>o>"] = false,
+      ["<leader>o?"] = false,
+      ["<leader>o1"] = false,
+      ["<leader>o2"] = false,
+      ["<leader>o3"] = false,
+      ["<leader>o4"] = false,
+      ["<leader>o5"] = false,
+      ["<leader>o6"] = false,
+      ["<leader>o7"] = false,
+      ["<leader>o8"] = false,
+      ["<leader>o9"] = false,
     },
     output_window = {
       -- On a "+ 1 edit, 2 thoughts" summary line: expand/collapse its steps
@@ -63,6 +99,8 @@ require("opencode").setup({
       },
       -- Like the TUI's Ctrl+T: cycle model variant (thinking effort)
       ["<C-t>"] = { "cycle_variant", mode = { "n" }, desc = "Cycle model variant (thinking effort)" },
+      -- Session tabs: <C-]> next here; <C-[> previous is set below (eps-opencode-tabs)
+      ["<C-]>"] = { "next_session_tab", mode = { "n" }, desc = "Next session tab" },
     },
     input_window = {
       ["<S-Tab>"] = {
@@ -85,6 +123,7 @@ require("opencode").setup({
         desc = "Cycle model variant (thinking effort)",
         defer_to_completion = true,
       },
+      ["<C-]>"] = { "next_session_tab", mode = { "n" }, desc = "Next session tab" },
       ["<M-i>"] = false,
       ["<M-r>"] = false,
       ["<M-m>"] = false,

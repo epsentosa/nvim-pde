@@ -87,6 +87,9 @@ look and behave like the opencode TUI:
   `<S-Tab>` does the same, like the TUI.
 - **`<C-t>`** (inside the panel, like the TUI) cycles the model variant, i.e. the
   thinking effort (medium → high → max …).
+- **Session tabs** (inside the panel): `<C-[>` previous, `<C-]>` next. The
+  `<leader>o<`, `<leader>o>`, `<leader>o?` and `<leader>o1`–`o9` keys are removed.
+  `<C-[>` needs a terminal that tells it apart from `<Esc>` (Rex does).
 - **`<C-p>` keymap palette** (inside the panel, like the TUI's Ctrl+P): a
   floating, searchable list of every opencode keymap. Pick one to run it.
 - **Sessions** (`<leader>os`): no preview pane, and `<C-d>` asks before

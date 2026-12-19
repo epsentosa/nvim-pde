@@ -45,6 +45,16 @@ local function collect()
       end
     end
   end
+  -- Keys mapped outside the plugin's keymap table (see lua/plugins/opencode.lua).
+  -- Run via fn: a fed <C-[> would arrive as a plain <Esc> byte.
+  table.insert(items, {
+    lhs = "<C-[>",
+    desc = "Previous session tab",
+    scope = "output",
+    fn = function()
+      require("opencode.api").prev_session_tab()
+    end,
+  })
   table.sort(items, function(a, b)
     if a.scope ~= b.scope then
       return a.scope < b.scope
@@ -88,6 +98,11 @@ local function run(item)
   local win = target_win(item.scope)
   if valid(win) then
     vim.api.nvim_set_current_win(win)
+  end
+  if item.fn then
+    vim.cmd.stopinsert()
+    vim.schedule(item.fn)
+    return
   end
   local leader = vim.g.mapleader or "\\"
   local lhs = item.lhs:gsub("<[lL]eader>", function()
