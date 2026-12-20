@@ -225,6 +225,7 @@ require("eps.opencode_summary").setup()
 require("eps.opencode_model").setup() -- model display names (with version) in headers
 require("eps.opencode_picker").setup() -- <C-x>l: no preview, confirm before delete
 require("eps.opencode_sidebar").setup() -- right sidebar: context, MCP, LSP, modified files
+require("eps.opencode_drop").setup() -- image dragged from Finder -> attachment (like the TUI)
 
 -- Workaround for a plugin bug: while a session streams, the renderer's line
 -- records can drift past the end of the output buffer. Focusing the output
