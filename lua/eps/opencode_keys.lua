@@ -92,7 +92,8 @@ end
 -- <C-x> + key. `id` links the key to a palette entry (eps.opencode_palette).
 M.leader = {
   { "l", "session.list", api("select_session"), "Switch session" },
-  { "n", "session.new", api("open_input_new_session"), "New session" },
+  -- New session in a new tab (open_input_new_session would replace the current tab's session)
+  { "n", "session.new", api("open_session_tab"), "New session" },
   { "m", "model.list", api("configure_provider"), "Switch model" },
   { "a", "agent.list", api("select_agent"), "Switch agent" },
   { "b", "sidebar.toggle", sidebar, "Toggle sidebar" },

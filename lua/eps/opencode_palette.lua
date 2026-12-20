@@ -65,7 +65,7 @@ local catalog = {
   { group = "System", title = "Toggle panel", id = "panel.toggle", run = api("toggle") },
   { group = "System", title = "Close panel", id = "panel.close", run = api("close") },
 
-  { group = "Session", title = "New session", id = "session.new", run = slash("/new") },
+  { group = "Session", title = "New session", id = "session.new", run = api("open_session_tab") },
   { group = "Session", title = "Switch session", id = "session.list", run = slash("/sessions") },
   { group = "Session", title = "Rename session", run = slash("/rename") },
   { group = "Session", title = "Session timeline", id = "session.timeline", run = slash("/timeline") },

@@ -206,6 +206,19 @@ require("opencode").setup({
   },
 })
 
+-- /new opens a new session tab (like <C-x>n) instead of replacing the current
+-- tab's session. The plugin refuses to register a command over a builtin, but
+-- typed, picked and palette slash commands all read this one shared table.
+-- "session tab [title]" = :Opencode session tab.
+do
+  local def = require("opencode.commands.slash").get_builtin_command_definitions()["/new"]
+  if def then
+    def.preset_args = { "tab" }
+    def.cmd_str = "session tab"
+    def.desc = "New session tab"
+  end
+end
+
 require("eps.opencode_summary").setup()
 require("eps.opencode_model").setup() -- model display names (with version) in headers
 require("eps.opencode_picker").setup() -- <C-x>l: no preview, confirm before delete
