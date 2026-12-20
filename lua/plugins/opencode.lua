@@ -36,10 +36,10 @@ vim.api.nvim_create_autocmd("BufEnter", {
     if ft == "opencode" or ft == "opencode_output" then
       vim.keymap.set("n", "<Esc>", function()
         require("opencode.api").close()
-      end, { buffer = ev.buf, silent = true, desc = "Close Opencode windows" })
+      end, { buf = ev.buf, silent = true, desc = "Close Opencode windows" })
       vim.keymap.set("n", "<C-[>", function()
         require("opencode.api").prev_session_tab()
-      end, { buffer = ev.buf, silent = true, desc = "Previous session tab" })
+      end, { buf = ev.buf, silent = true, desc = "Previous session tab" })
     end
   end,
 })

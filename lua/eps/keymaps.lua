@@ -161,7 +161,7 @@ M.harpoon_keymap = function(harpoon)
       ui_fallback_width = 4,
       ui_width_ratio = 0.35,
     }
-    local curr_file = normalize_path(vim.api.nvim_buf_get_name(0), vim.loop.cwd())
+    local curr_file = normalize_path(vim.api.nvim_buf_get_name(0), vim.uv.cwd())
     harpoon.ui:toggle_quick_menu(harpoon:list(), ui_opts)
     local cmd = string.format("call search('%s')", curr_file)
     vim.cmd(cmd)
@@ -227,7 +227,7 @@ M.lsp_mappings = {
 M.inlay_hints = function (bufnr)
   keymap("n", "<leader>ih", function()
     vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled { bufnr = bufnr })
-  end, { buffer = bufnr, desc = "Toggle [I]nlay [H]ints"})
+  end, { buf = bufnr, desc = "Toggle [I]nlay [H]ints"})
 end
 
 return M

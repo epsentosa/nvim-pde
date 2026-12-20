@@ -27,7 +27,7 @@ autocmd({ "TextYankPost" }, {
   desc = 'Highlight when yanking (copying) text',
   group = vim.api.nvim_create_augroup('highlight-yank', { clear = true }),
   callback = function()
-    vim.hl.on_yank()
+    vim.hl.hl_op()
   end,
   }
 )
@@ -70,7 +70,7 @@ autocmd("LspAttach", {
       if desc then
         desc = "LSP: " .. desc
       end
-      vim.keymap.set("n", keys, func, { buffer = event.buf, desc = desc })
+      vim.keymap.set("n", keys, func, { buf = event.buf, desc = desc })
     end
     -- load lsp signature
     -- require "lsp_signature".on_attach(signature_setup, bufnr)
@@ -99,13 +99,13 @@ autocmd("LspAttach", {
     if client and client_supports_method(client, vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf) then
       local highlight_augroup = augroup("lsp-highlight", { clear = false })
       autocmd({ "CursorHold", "CursorHoldI" }, {
-        buffer = event.buf,
+        buf = event.buf,
         group = highlight_augroup,
         callback = vim.lsp.buf.document_highlight,
       })
 
       autocmd({ "CursorMoved", "CursorMovedI" }, {
-        buffer = event.buf,
+        buf = event.buf,
         group = highlight_augroup,
         callback = vim.lsp.buf.clear_references,
       })
@@ -114,7 +114,7 @@ autocmd("LspAttach", {
         group = augroup("lsp-detach", { clear = true }),
         callback = function(event2)
           vim.lsp.buf.clear_references()
-          vim.api.nvim_clear_autocmds { group = "lsp-highlight", buffer = event2.buf }
+          vim.api.nvim_clear_autocmds { group = "lsp-highlight", buf = event2.buf }
         end,
       })
     end
