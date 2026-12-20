@@ -1,393 +1,120 @@
--- <C-p> command palette for the opencode panel, like the opencode TUI's Ctrl+P.
+-- <C-p> command palette for the opencode panel, a copy of the opencode TUI's
+-- Ctrl+P "Search commands" dialog:
 --
--- A centered floating Telescope picker listing every opencode command (the
--- plugin's built-in slash commands, custom/user commands and server skills)
--- plus every active opencode.nvim keymap (global, output window, input
--- window). A command that also has a key shows that key next to it.
+--   * borderless panel on a dimmed backdrop, "Search commands … esc" on top
+--   * empty search: commands grouped under headers (Suggested, VCS, System,
+--     Session, Prompt, Skills, Commands, Agent), key on the right in TUI
+--     notation ("ctrl+x l")
+--   * typing: flat fuzzy list, right column "Group · key"
+--   * selected row: accent bar "┃" + highlighted row
+--   * keys: <Up>/<Down>, <C-p>/<C-n>, <PageUp>/<PageDown>, <Home>/<End> move;
+--     <CR> runs; <Esc>/<C-c> closes; mouse click runs, wheel scrolls
 --
 -- Picking an entry:
---   * command without arguments: runs it right away (e.g. /new, /models)
---   * command that takes arguments (/review, user commands, skills): puts
+--   * command without arguments: runs it right away (e.g. Switch model)
+--   * command that takes arguments (/review, user commands that do): puts
 --     "/name " in the input window so the arguments can be typed, then Enter
---   * keymap: presses that key in the right window (global keys in the code
---     window, input/output keys in the panel window they belong to), so it
---     behaves exactly like pressing the key yourself, including custom maps.
--- Keymaps are read from the plugin's resolved config and commands from the
--- plugin itself, so changes in lua/plugins/opencode.lua show up automatically.
+-- Skills and user commands come from the plugin/server; built-in commands are
+-- the catalog below. Keys come from eps.opencode_keys (same table that maps them).
 
 local M = {}
 
-local groups = {
-  { key = "editor", scope = "global" },
-  { key = "output_window", scope = "output" },
-  { key = "input_window", scope = "input" },
-}
+local keys = require("eps.opencode_keys")
 
--- Keymap actions whose name doesn't follow the slash command's
--- "<command> <args>" / "<arg>_<command>" pattern.
-local aliases = {
-  ["/new"] = "open_input_new_session",
-  ["/models"] = "configure_provider",
-  ["/variant"] = "configure_variant",
-  ["/history"] = "select_history",
-  ["/child-sessions"] = "navigate_session_tree child picker",
-}
+local ns = vim.api.nvim_create_namespace("eps-opencode-palette")
 
--- Clearer titles for built-in commands whose plugin description is generic
--- (all "session ..." commands share "Manage sessions and Opencode panel tabs").
-local titles = {
-  ["/new"] = "New session",
-  ["/sessions"] = "Switch session",
-  ["/rename"] = "Rename session",
-  ["/share"] = "Share session",
-  ["/unshare"] = "Unshare session",
-  ["/compact"] = "Compact session (summarize)",
-  ["/agents_init"] = "Create/update AGENTS.md",
-  ["/child-sessions"] = "Select child session",
-  ["/agent"] = "Switch agent",
-  ["/help"] = "Help",
-}
-
---- First sentence of a (possibly long) description, at most 90 chars.
-local function short(desc)
-  desc = vim.trim((desc or ""):gsub("%s+", " "))
-  local first = desc:match("^(.-%.)%s") or desc
-  if vim.fn.strchars(first) > 90 then
-    first = vim.fn.strcharpart(first, 0, 89) .. "…"
-  end
-  return first
-end
-
--- Sort order of the kinds of entry
-local rank = { command = 1, keymap = 2, custom = 3, skill = 4 }
-
-local function modes_of(entry, default)
-  local m = entry.mode or default
-  return type(m) == "table" and m or { m }
-end
-
-local function has_mode(modes, mode)
-  return vim.tbl_contains(modes, mode)
-end
-
---- "name arg1 arg2" for a keymap entry, to match it with a slash command.
-local function keymap_signature(entry)
-  local name = entry[1]
-  local args = entry[2]
-  if type(args) == "table" and #args > 0 then
-    return name .. " " .. table.concat(args, " ")
-  elseif type(args) == "string" then
-    return name .. " " .. args
-  end
-  return name
-end
-
---- Keymap signatures a built-in slash command answers to.
-local function command_signatures(slash_cmd, def)
-  local sigs = {}
-  if aliases[slash_cmd] then
-    table.insert(sigs, aliases[slash_cmd])
-  end
-  local name, preset = def.command_name, def.preset_args or {}
-  if type(name) == "string" then
-    table.insert(sigs, #preset > 0 and (name .. " " .. table.concat(preset, " ")) or name)
-    if #preset == 1 then
-      table.insert(sigs, preset[1] .. "_" .. name) -- session select -> select_session
-    end
-  end
-  return sigs
-end
-
---- All active keymaps as palette items.
-local function collect_keymaps()
-  local keymap = require("opencode.config").keymap or {}
-  local items = {}
-  local global = {} -- "lhs\0desc" of global keys, to skip panel copies of them
-  for _, g in ipairs(groups) do
-    local default = g.key == "editor" and { "n", "v" } or { "n" }
-    for lhs, entry in pairs(keymap[g.key] or {}) do
-      local id = lhs .. "\0" .. tostring(type(entry) == "table" and entry.desc)
-      if g.key == "editor" then
-        global[id] = true
-      end
-      if type(entry) == "table" and lhs:lower() ~= "<c-p>" and (g.key == "editor" or not global[id]) then
-        local modes = modes_of(entry, default)
-        local name = type(entry[1]) == "string" and entry[1] or "custom"
-        table.insert(items, {
-          kind = "keymap",
-          lhs = lhs,
-          desc = entry.desc or name:gsub("_", " "),
-          scope = g.scope,
-          signature = type(entry[1]) == "string" and keymap_signature(entry) or nil,
-          -- insert-only keys (e.g. @, /, #) must be typed in insert mode
-          insert = not has_mode(modes, "n") and has_mode(modes, "i"),
-        })
-      end
-    end
-  end
-  -- Keys mapped outside the plugin's keymap table (see lua/plugins/opencode.lua).
-  -- Run via fn: a fed <C-[> would arrive as a plain <Esc> byte.
-  table.insert(items, {
-    kind = "keymap",
-    lhs = "<C-[>",
-    desc = "Previous session tab",
-    scope = "output",
-    fn = function()
-      require("opencode.api").prev_session_tab()
-    end,
-  })
-  return items
-end
-
---- Palette items for the commands returned by the plugin (or only the
---- built-in ones when `commands` is nil, e.g. the server isn't reachable).
-local function collect_commands(commands)
-  local slash = require("opencode.commands.slash")
-  local builtin = slash.get_builtin_command_definitions()
-  local items = {}
-
-  if not commands then
-    commands = {}
-    for slash_cmd, def in pairs(builtin) do
-      table.insert(commands, {
-        slash_cmd = slash_cmd,
-        desc = def.desc,
-        args = def.args,
-        fn = function(args)
-          return slash.execute_builtin(slash_cmd, args)
-        end,
-      })
-    end
-  end
-
-  local seen = {}
-  for _, cmd in ipairs(commands) do
-    if cmd.slash_cmd and not seen[cmd.slash_cmd] then
-      seen[cmd.slash_cmd] = true
-      local def = builtin[cmd.slash_cmd]
-      table.insert(items, {
-        kind = def and "command" or "custom",
-        slash = cmd.slash_cmd,
-        desc = titles[cmd.slash_cmd] or short(cmd.desc or cmd.slash_cmd),
-        args = cmd.args == true,
-        fn = cmd.fn,
-        signatures = def and command_signatures(cmd.slash_cmd, def) or {},
-      })
-    end
-  end
-  return items
-end
-
---- Mark skills (they come from the server, not from commands/user config).
-local function mark_skills(items, skill_names)
-  for _, it in ipairs(items) do
-    if it.kind == "custom" and skill_names[it.slash] then
-      it.kind = "skill"
-    end
-  end
-end
-
---- Commands + keymaps; keymaps that run a listed command are folded into it.
-local function build(command_items)
-  local keymaps = collect_keymaps()
-  local by_sig = {}
-  for _, km in ipairs(keymaps) do
-    if km.signature then
-      by_sig[km.signature] = by_sig[km.signature] or {}
-      table.insert(by_sig[km.signature], km)
-    end
-  end
-
-  local folded = {}
-  for _, cmd in ipairs(command_items) do
-    local keys = {}
-    for _, sig in ipairs(cmd.signatures) do
-      for _, km in ipairs(by_sig[sig] or {}) do
-        if not folded[km] then
-          folded[km] = true
-          if not vim.tbl_contains(keys, km.lhs) then
-            table.insert(keys, km.lhs)
-          end
-        end
-      end
-    end
-    cmd.lhs = table.concat(keys, " ")
-    cmd.scope = cmd.kind == "skill" and "skill" or "cmd"
-  end
-
-  local items = vim.list_extend({}, command_items)
-  for _, km in ipairs(keymaps) do
-    if not folded[km] then
-      table.insert(items, km)
-    end
-  end
-
-  table.sort(items, function(a, b)
-    if rank[a.kind] ~= rank[b.kind] then
-      return rank[a.kind] < rank[b.kind]
-    end
-    if a.kind == "keymap" and a.scope ~= b.scope then
-      return a.scope < b.scope
-    end
-    return a.desc < b.desc
-  end)
-  return items
-end
+-- Max width of the panel, like the TUI dialog
+local WIDTH = 64
+local PLACEHOLDER = "Search commands"
 
 local function valid(win)
   return type(win) == "number" and vim.api.nvim_win_is_valid(win)
 end
 
---- Window to press a key in, per scope.
-local function target_win(scope)
-  local state = require("opencode.state")
-  local windows = state.windows or {}
-  if scope == "input" then
-    return windows.input_win
-  elseif scope == "output" then
-    return windows.output_win
+local function api(name, ...)
+  local args = { ... }
+  return function()
+    require("opencode.api")[name](unpack(args))
   end
-  -- global: the code window the panel was opened from, else any non-panel window
-  local ok, win = pcall(function()
-    return state.last_code_win_before_opencode
-  end)
-  if ok and valid(win) then
-    return win
+end
+
+local function slash(cmd)
+  return function()
+    require("opencode.commands.slash").execute_builtin(cmd, {})
   end
-  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    local ft = vim.bo[vim.api.nvim_win_get_buf(w)].filetype
-    local cfg = vim.api.nvim_win_get_config(w)
-    if not ft:match("^opencode") and cfg.relative == "" then
-      return w
+end
+
+local function sidebar()
+  require("eps.opencode_sidebar").toggle()
+end
+
+-- Built-in entries in TUI order. `id` links an entry to its keys
+-- (eps.opencode_keys); `args` = takes arguments (prefills "/name " instead).
+local catalog = {
+  { group = "Suggested", title = "Switch session", id = "session.list", run = slash("/sessions") },
+  { group = "Suggested", title = "Switch model", id = "model.list", run = slash("/models") },
+
+  { group = "VCS", title = "Open diff viewer", run = api("diff_open") },
+  { group = "VCS", title = "Review changes", slash = "/review", args = true },
+
+  { group = "System", title = "View status", id = "status", run = sidebar },
+  { group = "System", title = "Toggle sidebar", id = "sidebar.toggle", run = sidebar },
+  { group = "System", title = "Toggle tool output", run = api("toggle_tool_output") },
+  { group = "System", title = "Toggle thinking", run = slash("/thinking") },
+  { group = "System", title = "Help", run = slash("/help") },
+  { group = "System", title = "Toggle panel", id = "panel.toggle", run = api("toggle") },
+  { group = "System", title = "Close panel", id = "panel.close", run = api("close") },
+
+  { group = "Session", title = "New session", id = "session.new", run = slash("/new") },
+  { group = "Session", title = "Switch session", id = "session.list", run = slash("/sessions") },
+  { group = "Session", title = "Rename session", run = slash("/rename") },
+  { group = "Session", title = "Session timeline", id = "session.timeline", run = slash("/timeline") },
+  { group = "Session", title = "Undo message", id = "session.undo", run = slash("/undo") },
+  { group = "Session", title = "Redo message", id = "session.redo", run = slash("/redo") },
+  { group = "Session", title = "Copy message", id = "messages.copy" },
+  { group = "Session", title = "Find in session", id = "session.find" },
+  { group = "Session", title = "Compact session", id = "session.compact", run = slash("/compact") },
+  { group = "Session", title = "Share session", run = slash("/share") },
+  { group = "Session", title = "Unshare session", run = slash("/unshare") },
+  { group = "Session", title = "Select child session", run = slash("/child-sessions") },
+  { group = "Session", title = "Next tab", id = "session.tab.next", run = api("next_session_tab") },
+  { group = "Session", title = "Previous tab", id = "session.tab.previous", run = api("prev_session_tab") },
+  { group = "Session", title = "Close tab", id = "session.tab.close" },
+  { group = "Session", title = "Code references", run = slash("/references") },
+  { group = "Session", title = "Create/update AGENTS.md", run = slash("/agents_init") },
+
+  { group = "Prompt", title = "Prompt history", run = slash("/history") },
+  { group = "Prompt", title = "Paste image", run = api("paste_image") },
+  { group = "Prompt", title = "Clear mentioned files", run = slash("/clear_files") },
+  { group = "Prompt", title = "Clear selections", run = slash("/clear_selections") },
+
+  { group = "Skills", title = "Browse skills", run = slash("/skills") },
+
+  { group = "Commands", title = "List user commands", run = slash("/command-list") },
+
+  { group = "Agent", title = "Switch agent", id = "agent.list", run = slash("/agent") },
+  { group = "Agent", title = "Agent cycle", id = "agent.cycle", run = api("switch_mode") },
+  { group = "Agent", title = "Switch model", id = "model.list", run = slash("/models") },
+  { group = "Agent", title = "Variant cycle", id = "variant.cycle", run = api("cycle_variant") },
+  { group = "Agent", title = "Switch model variant", run = slash("/variant") },
+  { group = "Agent", title = "MCP servers", run = slash("/mcp") },
+}
+
+local group_order = { "Suggested", "VCS", "System", "Session", "Prompt", "Skills", "Commands", "Agent" }
+
+--- The <C-x> key's own function for entries without `run` (copy, find, close tab).
+local function leader_fn(id)
+  for _, k in ipairs(keys.leader) do
+    if k[2] == id then
+      return k[3]
     end
   end
 end
 
---- Put "/name " in the input window, cursor at the end in insert mode.
-local function prefill(text)
-  local state = require("opencode.state")
-  local input = require("opencode.ui.input_window")
-  local windows = state.windows
-  if not (windows and valid(windows.input_win)) then
-    pcall(require("opencode.api").open_input)
-  end
-  vim.schedule(function()
-    input.set_content(text)
-    input.focus_input()
-    local win = (state.windows or {}).input_win
-    if valid(win) then
-      vim.api.nvim_set_current_win(win)
-      vim.api.nvim_win_set_cursor(win, { 1, #text })
-      vim.cmd.startinsert({ bang = true })
-    end
-  end)
-end
-
---- Run a command item.
-local function run_command(item)
-  vim.cmd.stopinsert()
-  if item.args then
-    prefill(item.slash .. " ")
-    return
-  end
-  vim.schedule(function()
-    local ok, err = pcall(item.fn, {})
-    if not ok then
-      vim.notify("opencode " .. item.slash .. ": " .. tostring(err), vim.log.levels.ERROR)
-    end
-  end)
-end
-
---- Press `item.lhs` in its window.
-local function run_keymap(item)
-  local win = target_win(item.scope)
-  if valid(win) then
-    vim.api.nvim_set_current_win(win)
-  end
-  if item.fn then
-    vim.cmd.stopinsert()
-    vim.schedule(item.fn)
-    return
-  end
-  local leader = vim.g.mapleader or "\\"
-  local lhs = item.lhs:gsub("<[lL]eader>", function()
-    return leader == " " and "<Space>" or leader
-  end)
-  local keys = vim.keycode(lhs)
-  if item.insert then
-    vim.cmd.startinsert()
-  else
-    vim.cmd.stopinsert()
-  end
-  vim.schedule(function()
-    vim.api.nvim_feedkeys(keys, "m", false)
-  end)
-end
-
-local function run(item)
-  if item.kind == "keymap" then
-    run_keymap(item)
-  else
-    run_command(item)
-  end
-end
-
-local function show(items)
-  local pickers = require("telescope.pickers")
-  local finders = require("telescope.finders")
-  local conf = require("telescope.config").values
-  local actions = require("telescope.actions")
-  local action_state = require("telescope.actions.state")
-  local entry_display = require("telescope.pickers.entry_display")
-
-  local slash_w, key_w = 4, 4
-  for _, it in ipairs(items) do
-    slash_w = math.max(slash_w, vim.fn.strdisplaywidth(it.slash or ""))
-    key_w = math.max(key_w, vim.fn.strdisplaywidth(it.lhs or ""))
-  end
-  slash_w = math.min(slash_w, 24)
-  key_w = math.min(key_w, 20)
-  local displayer = entry_display.create({
-    separator = "  ",
-    items = { { remaining = true }, { width = slash_w }, { width = key_w }, { width = 6 } },
-  })
-
-  pickers
-    .new(require("telescope.themes").get_dropdown({ previewer = false, layout_config = { width = 0.6 } }), {
-      prompt_title = "Opencode commands",
-      finder = finders.new_table({
-        results = items,
-        entry_maker = function(it)
-          return {
-            value = it,
-            ordinal = table.concat({ it.desc, it.slash or "", it.lhs or "", it.scope or "" }, " "),
-            display = function(e)
-              local v = e.value
-              return displayer({
-                v.desc .. (v.args and " …" or ""),
-                { v.slash or "", "TelescopeResultsFunction" },
-                { v.lhs or "", "TelescopeResultsIdentifier" },
-                { v.scope or "", "TelescopeResultsComment" },
-              })
-            end,
-          }
-        end,
-      }),
-      sorter = conf.generic_sorter({}),
-      attach_mappings = function(prompt_bufnr)
-        actions.select_default:replace(function()
-          local selection = action_state.get_selected_entry()
-          actions.close(prompt_bufnr)
-          if selection then
-            vim.schedule(function()
-              run(selection.value)
-            end)
-          end
-        end)
-        return true
-      end,
-    })
-    :find()
+--- First sentence of a description, single line.
+local function short(desc)
+  desc = vim.trim((desc or ""):gsub("%s+", " "))
+  return desc:match("^(.-%.)%s") or desc
 end
 
 --- Skill names: whatever isn't built-in, a registered or a user command.
@@ -405,8 +132,518 @@ local function skill_set(commands, user)
   return names
 end
 
---- Promise of { commands, user_commands } from the plugin/server.
-local fetch = function()
+--- Catalog + skills and user commands from the server, in display order.
+local function build(result)
+  local items = {}
+  for _, e in ipairs(catalog) do
+    local it = vim.deepcopy(e)
+    it.run = e.run or (e.id and leader_fn(e.id))
+    it.keys = e.id and table.concat(keys.keys_for(e.id), ", ") or ""
+    table.insert(items, it)
+  end
+
+  local commands = result and result.commands
+  if commands then
+    local builtin = require("opencode.commands.slash").get_builtin_command_definitions()
+    local skills = skill_set(commands, result.user)
+    local extra, seen = {}, {}
+    for _, cmd in ipairs(commands) do
+      local name = cmd.slash_cmd
+      if name and not builtin[name] and not seen[name] then
+        seen[name] = true
+        table.insert(extra, {
+          group = skills[name] and "Skills" or "Commands",
+          title = name:sub(2),
+          desc = short(cmd.desc),
+          slash = name,
+          args = cmd.args == true,
+          run = cmd.fn and function()
+            cmd.fn({})
+          end,
+          keys = "",
+        })
+      end
+    end
+    table.sort(extra, function(a, b)
+      return a.title < b.title
+    end)
+    vim.list_extend(items, extra)
+  end
+
+  local rank = {}
+  for i, g in ipairs(group_order) do
+    rank[g] = i
+  end
+  local order = {}
+  for i, it in ipairs(items) do
+    order[it] = i
+  end
+  table.sort(items, function(a, b)
+    if a.group ~= b.group then
+      return (rank[a.group] or 99) < (rank[b.group] or 99)
+    end
+    return order[a] < order[b]
+  end)
+  return items
+end
+
+-- Highlights ---------------------------------------------------------------
+
+local function hl_get(name)
+  return vim.api.nvim_get_hl(0, { name = name, link = false })
+end
+
+local function blend(a, b, t)
+  if not a or not b then
+    return a or b
+  end
+  local function ch(c, s)
+    return bit.band(bit.rshift(c, s), 0xff)
+  end
+  local function mix(s)
+    return math.floor(ch(a, s) * (1 - t) + ch(b, s) * t + 0.5)
+  end
+  return mix(16) * 0x10000 + mix(8) * 0x100 + mix(0)
+end
+
+--- Colours from the colorscheme, laid out like the TUI's dialog.
+local function set_highlights()
+  local normal = hl_get("Normal")
+  local bg = normal.bg or 0x1a1b26
+  local fg = normal.fg or 0xc0caf5
+  local dim = hl_get("Comment").fg or blend(fg, bg, 0.5)
+  local accent = hl_get("DiagnosticHint").fg or hl_get("Special").fg or fg
+  local match = hl_get("Special").fg or accent
+  local panel = blend(bg, fg, 0.06)
+  local sel = blend(bg, fg, 0.14)
+  local set = vim.api.nvim_set_hl
+  set(0, "EpsPaletteNormal", { fg = fg, bg = panel })
+  set(0, "EpsPaletteDim", { fg = dim, bg = panel })
+  set(0, "EpsPaletteHeader", { fg = dim, bg = panel, bold = true })
+  set(0, "EpsPaletteBar", { fg = accent, bg = panel })
+  set(0, "EpsPaletteSel", { fg = fg, bg = sel })
+  set(0, "EpsPaletteSelDim", { fg = dim, bg = sel })
+  set(0, "EpsPaletteMatch", { fg = match, bold = true })
+  set(0, "EpsPaletteBackdrop", { bg = 0x000000 })
+end
+
+-- Window -------------------------------------------------------------------
+
+local S -- state of the open palette
+
+local function close()
+  if not S then
+    return
+  end
+  local s = S
+  S = nil
+  pcall(vim.api.nvim_del_augroup_by_id, s.group)
+  vim.cmd.stopinsert()
+  for _, win in ipairs({ s.prompt_win, s.list_win, s.frame_win, s.backdrop_win }) do
+    if valid(win) then
+      pcall(vim.api.nvim_win_close, win, true)
+    end
+  end
+  if valid(s.prev_win) then
+    pcall(vim.api.nvim_set_current_win, s.prev_win)
+  end
+end
+
+local function scratch()
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = "wipe"
+  return buf
+end
+
+local function float(buf, cfg, hl, focus)
+  cfg = vim.tbl_extend("force", { relative = "editor", style = "minimal", border = "none", noautocmd = true }, cfg)
+  local win = vim.api.nvim_open_win(buf, focus or false, cfg)
+  vim.wo[win].winhighlight = "Normal:" .. hl .. ",NormalFloat:" .. hl .. ",EndOfBuffer:" .. hl
+  vim.wo[win].wrap = false
+  return win
+end
+
+local function width_of(s)
+  return vim.fn.strdisplaywidth(s)
+end
+
+--- Cut `s` to at most `w` display cells.
+local function trunc(s, w)
+  if width_of(s) <= w then
+    return s
+  end
+  return vim.fn.strcharpart(s, 0, math.max(w - 1, 0)) .. "…"
+end
+
+--- Rows to show for the current query: headers + items, or a flat match list.
+local function compute_rows(query)
+  local rows = {}
+  if query == "" then
+    local last
+    for _, it in ipairs(S.items) do
+      if it.group ~= last then
+        if last then
+          table.insert(rows, { kind = "blank" })
+        end
+        table.insert(rows, { kind = "header", text = it.group })
+        last = it.group
+      end
+      table.insert(rows, { kind = "item", item = it })
+    end
+    return rows
+  end
+  -- Flat: Suggested entries are duplicates of other groups
+  local pool = vim.tbl_filter(function(it)
+    return it.group ~= "Suggested"
+  end, S.items)
+  -- Plain dicts: items hold Lua functions, which can't cross into Vimscript
+  local plain = {}
+  for i, it in ipairs(pool) do
+    plain[i] = { text = it.title, idx = i }
+  end
+  local res = vim.fn.matchfuzzypos(plain, query, { key = "text" })
+  for i, m in ipairs(res[1]) do
+    table.insert(rows, { kind = "item", item = pool[m.idx], pos = res[2][i] })
+  end
+  return rows
+end
+
+local function selectable(i)
+  return S.rows[i] and S.rows[i].kind == "item"
+end
+
+--- Draw the list buffer and the selection.
+local function render()
+  local w = S.list_w
+  local content = w - 3 -- bar, space ... trailing space
+  local lines, marks = {}, {}
+  for i, row in ipairs(S.rows) do
+    if row.kind == "blank" then
+      lines[i] = ""
+    elseif row.kind == "header" then
+      lines[i] = "  " .. row.text
+      table.insert(marks, { i, 2, #lines[i], "EpsPaletteHeader" })
+    else
+      local it = row.item
+      local right = it.keys
+      if S.query ~= "" then
+        right = it.keys ~= "" and (it.group .. " · " .. it.keys) or it.group
+      end
+      local title = it.title .. (it.args and " …" or "")
+      local avail = content - width_of(right) - (right ~= "" and 2 or 0)
+      local left = trunc(title, avail)
+      local desc = ""
+      if it.desc and it.desc ~= "" and width_of(left) + 2 < avail then
+        desc = " " .. trunc(it.desc, avail - width_of(left) - 1)
+      end
+      local pad = math.max(content - width_of(left) - width_of(desc) - width_of(right), 1)
+      local line = "  " .. left .. desc .. string.rep(" ", pad) .. right .. " "
+      lines[i] = line
+      if desc ~= "" then
+        table.insert(marks, { i, 2 + #left, 2 + #left + #desc, "dim" })
+      end
+      if right ~= "" then
+        local s = #line - 1 - #right
+        table.insert(marks, { i, s, s + #right, "dim" })
+      end
+      for _, p in ipairs(row.pos or {}) do
+        if p < vim.fn.strchars(left) then
+          local b = 2 + vim.str_byteindex(left, "utf-32", p)
+          local e = 2 + vim.str_byteindex(left, "utf-32", p + 1)
+          table.insert(marks, { i, b, e, "EpsPaletteMatch" })
+        end
+      end
+    end
+  end
+  if #lines == 0 then
+    lines = { "  No results found" }
+    table.insert(marks, { 1, 2, #lines[1], "EpsPaletteDim" })
+  end
+
+  local buf = S.list_buf
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+
+  local sel = S.sel
+  if sel then
+    vim.api.nvim_buf_set_extmark(buf, ns, sel - 1, 0, {
+      virt_text = { { "┃", "EpsPaletteBar" } },
+      virt_text_pos = "overlay",
+      priority = 300,
+    })
+    vim.api.nvim_buf_set_extmark(buf, ns, sel - 1, 1, {
+      end_col = #lines[sel],
+      hl_group = "EpsPaletteSel",
+      priority = 100,
+    })
+  end
+  for _, m in ipairs(marks) do
+    local group = m[4]
+    if group == "dim" then
+      group = m[1] == sel and "EpsPaletteSelDim" or "EpsPaletteDim"
+    end
+    vim.api.nvim_buf_set_extmark(buf, ns, m[1] - 1, m[2], { end_col = m[3], hl_group = group, priority = 200 })
+  end
+
+  -- Keep the selection visible; show the group header above the first item
+  if valid(S.list_win) and sel then
+    vim.api.nvim_win_set_cursor(S.list_win, { sel, 0 })
+    local first
+    for i = 1, #S.rows do
+      if selectable(i) then
+        first = i
+        break
+      end
+    end
+    if sel == first then
+      vim.api.nvim_win_call(S.list_win, function()
+        vim.fn.winrestview({ topline = 1 })
+      end)
+    end
+  end
+end
+
+local function first_item()
+  for i = 1, #S.rows do
+    if selectable(i) then
+      return i
+    end
+  end
+end
+
+--- Move the selection by `delta` items (wraps around like the TUI).
+local function move(delta)
+  local items = {}
+  for i = 1, #S.rows do
+    if selectable(i) then
+      table.insert(items, i)
+    end
+  end
+  if #items == 0 then
+    return
+  end
+  local idx = 1
+  for k, i in ipairs(items) do
+    if i == S.sel then
+      idx = k
+    end
+  end
+  if math.abs(delta) == 1 then
+    idx = (idx - 1 + delta) % #items + 1
+  else
+    idx = math.max(1, math.min(#items, idx + delta))
+  end
+  S.sel = items[idx]
+  render()
+end
+
+local function jump(to_end)
+  local items = {}
+  for i = 1, #S.rows do
+    if selectable(i) then
+      table.insert(items, i)
+    end
+  end
+  S.sel = to_end and items[#items] or items[1]
+  render()
+end
+
+--- Put "/name " in the input window, cursor at the end in insert mode.
+local function prefill(text)
+  local state = require("opencode.state")
+  local input = require("opencode.ui.input_window")
+  if not (state.windows and valid(state.windows.input_win)) then
+    pcall(require("opencode.api").open_input)
+  end
+  vim.schedule(function()
+    input.set_content(text)
+    input.focus_input()
+    local win = (state.windows or {}).input_win
+    if valid(win) then
+      vim.api.nvim_set_current_win(win)
+      vim.api.nvim_win_set_cursor(win, { 1, #text })
+      vim.cmd.startinsert({ bang = true })
+    end
+  end)
+end
+
+local function run(it)
+  close()
+  vim.schedule(function()
+    if it.args and it.slash then
+      return prefill(it.slash .. " ")
+    end
+    if not it.run then
+      return
+    end
+    local ok, err = pcall(it.run)
+    if not ok then
+      vim.notify("opencode " .. it.title .. ": " .. tostring(err), vim.log.levels.ERROR)
+    end
+  end)
+end
+
+local function confirm()
+  local row = S and S.sel and S.rows[S.sel]
+  if row and row.kind == "item" then
+    run(row.item)
+  end
+end
+
+local function on_query()
+  local line = vim.api.nvim_buf_get_lines(S.prompt_buf, 0, 1, false)[1] or ""
+  S.query = vim.trim(line)
+  vim.api.nvim_buf_clear_namespace(S.prompt_buf, ns, 0, -1)
+  if line == "" then
+    vim.api.nvim_buf_set_extmark(S.prompt_buf, ns, 0, 0, {
+      virt_text = { { PLACEHOLDER, "EpsPaletteDim" } },
+      virt_text_pos = "overlay",
+    })
+  end
+  vim.api.nvim_buf_set_extmark(S.prompt_buf, ns, 0, 0, {
+    virt_text = { { "esc", "EpsPaletteDim" } },
+    virt_text_pos = "right_align",
+  })
+  S.rows = compute_rows(S.query)
+  S.sel = first_item()
+  render()
+end
+
+local function on_mouse(action)
+  local pos = vim.fn.getmousepos()
+  if pos.winid ~= S.list_win then
+    if action == "click" and pos.winid ~= S.prompt_win and pos.winid ~= S.frame_win then
+      close()
+    end
+    return
+  end
+  if action == "click" then
+    if selectable(pos.line) then
+      S.sel = pos.line
+      confirm()
+    end
+  else
+    move(action == "down" and 3 or -3)
+  end
+end
+
+local function show(items)
+  if S then
+    close()
+  end
+  set_highlights()
+  local cols, lines = vim.o.columns, vim.o.lines - vim.o.cmdheight
+  local W = math.min(WIDTH, cols - 4)
+  S = { items = items, query = "", prev_win = vim.api.nvim_get_current_win() }
+  S.rows = compute_rows("")
+  local list_h = math.max(1, math.min(#S.rows, math.floor(lines * 0.6)))
+  local H = list_h + 4 -- padding, prompt, blank, list, padding
+  local row = math.max(1, math.floor((lines - H) / 4))
+  local col = math.floor((cols - W) / 2)
+
+  local backdrop_buf = scratch()
+  S.backdrop_win = float(
+    backdrop_buf,
+    { row = 0, col = 0, width = cols, height = lines, zindex = 60, focusable = false },
+    "EpsPaletteBackdrop"
+  )
+  vim.wo[S.backdrop_win].winblend = 45
+
+  S.frame_win = float(scratch(), { row = row, col = col, width = W, height = H, zindex = 61, focusable = false }, "EpsPaletteNormal")
+
+  S.list_w = W - 2
+  S.list_buf = scratch()
+  S.list_win = float(
+    S.list_buf,
+    { row = row + 3, col = col + 1, width = S.list_w, height = list_h, zindex = 62, focusable = false },
+    "EpsPaletteNormal"
+  )
+  vim.wo[S.list_win].scrolloff = 1
+
+  S.prompt_buf = scratch()
+  vim.bo[S.prompt_buf].filetype = "opencode_palette"
+  S.prompt_win = float(
+    S.prompt_buf,
+    { row = row + 1, col = col + 3, width = W - 6, height = 1, zindex = 63 },
+    "EpsPaletteNormal",
+    true
+  )
+  -- No completion popups in the search line
+  pcall(function()
+    require("cmp").setup.buffer({ enabled = false })
+  end)
+
+  local buf = S.prompt_buf
+  local function map(lhs, fn)
+    vim.keymap.set({ "i", "n" }, lhs, fn, { buf = buf, nowait = true, silent = true })
+  end
+  map("<Down>", function()
+    move(1)
+  end)
+  map("<C-n>", function()
+    move(1)
+  end)
+  map("<Up>", function()
+    move(-1)
+  end)
+  map("<C-p>", function()
+    move(-1)
+  end)
+  map("<PageDown>", function()
+    move(math.max(list_h - 1, 2))
+  end)
+  map("<PageUp>", function()
+    move(-math.max(list_h - 1, 2))
+  end)
+  map("<Home>", function()
+    jump(false)
+  end)
+  map("<End>", function()
+    jump(true)
+  end)
+  map("<CR>", confirm)
+  map("<Esc>", close)
+  map("<C-c>", close)
+  map("<LeftMouse>", function()
+    on_mouse("click")
+  end)
+  map("<ScrollWheelDown>", function()
+    on_mouse("down")
+  end)
+  map("<ScrollWheelUp>", function()
+    on_mouse("up")
+  end)
+  vim.keymap.set("n", "q", close, { buf = buf, nowait = true, silent = true })
+  vim.keymap.set("n", "j", function()
+    move(1)
+  end, { buf = buf, nowait = true, silent = true })
+  vim.keymap.set("n", "k", function()
+    move(-1)
+  end, { buf = buf, nowait = true, silent = true })
+
+  S.group = vim.api.nvim_create_augroup("eps-opencode-palette", { clear = true })
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+    group = S.group,
+    buffer = buf,
+    callback = on_query,
+  })
+  vim.api.nvim_create_autocmd("WinLeave", {
+    group = S.group,
+    buffer = buf,
+    callback = function()
+      vim.schedule(close)
+    end,
+  })
+  vim.api.nvim_create_autocmd("VimResized", { group = S.group, callback = close })
+
+  on_query()
+  vim.cmd.startinsert()
+end
+
+--- Promise of { commands, user } from the plugin/server.
+local function fetch()
   local Promise = require("opencode.promise")
   return Promise.async(function()
     local commands = require("opencode.commands.slash").get_commands():await()
@@ -418,31 +655,22 @@ local fetch = function()
 end
 
 function M.open()
-  if not pcall(require, "telescope") then
-    return
-  end
   vim.cmd.stopinsert()
 
-  -- Commands come from the server (user commands, skills); open with only the
-  -- built-in ones if it doesn't answer quickly.
+  -- Skills/user commands come from the server; open with only the built-in
+  -- ones if it doesn't answer quickly.
   local opened = false
   local function open_with(result)
     if opened then
       return
     end
     opened = true
-    local commands = result and result.commands
-    local command_items = collect_commands(commands)
-    if commands then
-      mark_skills(command_items, skill_set(commands, result.user))
-    end
-    show(build(command_items))
+    show(build(result))
   end
 
   local ok, promise = pcall(fetch)
   if not ok or not promise then
-    open_with(nil)
-    return
+    return open_with(nil)
   end
   promise
     :and_then(function(result)
