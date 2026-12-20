@@ -107,7 +107,7 @@ vim.pack.add({
   gh("ray-x/guihua.lua"),
 
   -- ai
-  gh("sudo-tee/opencode.nvim"),
+  gh("epsentosa/opencode.nvim"), -- fork of sudo-tee/opencode.nvim + opencode.tui recipe
   gh("MeanderingProgrammer/render-markdown.nvim"), -- opencode output rendering
 }, { confirm = false })
 

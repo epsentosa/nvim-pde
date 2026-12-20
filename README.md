@@ -39,7 +39,6 @@ lua/eps/
   keymaps.lua            global keymaps (<leader> = Space)
   lsp.lua                vim.lsp config + enabled servers
   startup.lua            VimEnter flow (see below)
-  opencode_summary.lua   TUI-style step summaries for opencode.nvim
 lua/plugins/
   init.lua               plugin setup order
   <name>.lua             plain setup code per plugin
@@ -71,41 +70,22 @@ first use (`cmd`, `colorscheme` or `event` stubs).
 
 ## opencode in Neovim
 
-[sudo-tee/opencode.nvim](https://github.com/sudo-tee/opencode.nvim) is tuned to
-look and behave like the opencode TUI:
+[epsentosa/opencode.nvim](https://github.com/epsentosa/opencode.nvim), a fork of
+[sudo-tee/opencode.nvim](https://github.com/sudo-tee/opencode.nvim). Its
+`opencode.tui` recipe makes the panel look and work like the opencode TUI (see
+the fork's `docs/tui.md`): `<C-x>` leader keys, a `<C-p>` command palette, a
+sidebar, `+ 1 edit, 2 thoughts` step summaries, model display names, image drop,
+and a self-heal for output drawn on the wrong lines (`<C-x>R` redraws by hand).
 
-- **The panel** takes 70% of the width. Toggle it with `<C-\>` to hide it
-  completely while coding.
-- **Tool calls and thoughts** are hidden. Each reply starts with a summary line,
-  for example `+ 1 edit, 2 thoughts, 1 read`. Press `<CR>` or `za` on that line
-  to expand or collapse its steps.
-- **Full step-by-step view:** `<leader>ott` (tool output) and `<leader>otr`
-  (reasoning) show every step again.
-- **Markdown is rendered:** bold, green inline `code`, and plain purple `-` list
-  markers.
-- **`<leader>om`** cycles the agent (plan / build). Inside the panel,
-  `<S-Tab>` does the same, like the TUI.
-- **Input window, like the TUI:** `<CR>` sends the prompt (it picks the item
-  when a completion menu is open); `<S-CR>` / `<M-CR>` add a new line.
-- **Stale-line guard:** works around a plugin bug where the panel's line
-  records drift past the end of the buffer during a stream (error
-  `contextual_actions.lua: Invalid 'line': out of range`). Such hints are
-  skipped and the panel re-renders once to resync.
-- **`<C-t>`** (inside the panel, like the TUI) cycles the model variant, i.e. the
-  thinking effort (medium → high → max …).
-- **Session tabs** (inside the panel): `<C-[>` previous, `<C-]>` next. The
-  `<leader>o<`, `<leader>o>`, `<leader>o?` and `<leader>o1`–`o9` keys are removed.
-  `<C-[>` needs a terminal that tells it apart from `<Esc>` (Rex does).
-- **`<C-p>` keymap palette** (inside the panel, like the TUI's Ctrl+P): a
-  floating, searchable list of every opencode keymap. Pick one to run it.
-- **Sessions** (`<leader>os`): no preview pane, and `<C-d>` asks before
-  deleting. A deleted session's tab is closed too.
-- **No Alt keys** in the panel. The plugin's `<M-*>` defaults are disabled.
-- **Model names** show with their version, e.g. `claude-agent · Claude Opus 5.5`.
+Personal choices on top of it, in `lua/plugins/opencode.lua`:
+
+- **The panel** takes 70% of the width. Toggle it with `<C-\>`.
+- **No `<leader>o*` keys** and **no Alt keys** (`<M-*>` defaults are off).
+- **Plan agent** for new tabs and a freshly opened panel.
+- **Tool calls and thoughts hidden**, one header per agent turn.
 - **No automatic context:** the open file and its diagnostics are **not**
   attached to prompts. Only `@` mentions and selections are sent.
-
-See `:help opencode.nvim` for all `<leader>o*` keymaps.
+- **Markdown** rendered by render-markdown, in opencode output buffers only.
 
 ## Notes
 
