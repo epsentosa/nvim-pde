@@ -56,7 +56,6 @@ require("opencode").setup({
   preferred_picker = "telescope",
   keymap = {
     editor = {
-      ["<leader>om"] = { "switch_mode", desc = "Opencode: cycle agent (plan/build)" },
       -- Fast show/hide of the panel (normal mode; <C-\><C-n> in :terminal unaffected)
       ["<C-\\>"] = { "toggle", mode = { "n" }, desc = "Opencode: toggle panel" },
       ["<leader>og"] = false,
