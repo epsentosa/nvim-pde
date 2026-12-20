@@ -23,7 +23,11 @@ local keymap = {
   },
   -- No Alt (<M-…>) keys: Option doesn't reach nvim in this terminal
   output_window = { ["<M-i>"] = false, ["<M-r>"] = false },
-  input_window = { ["<M-i>"] = false, ["<M-r>"] = false, ["<M-m>"] = false, ["<M-v>"] = false },
+  input_window = {
+    ["<M-i>"] = false, ["<M-r>"] = false, ["<M-m>"] = false, ["<M-v>"] = false,
+    -- Type a literal ~ (default opens the file picker; @ already mentions files)
+    ["~"] = false,
+  },
 }
 for group, maps in pairs(require("opencode.config").defaults.keymap) do
   if keymap[group] then
