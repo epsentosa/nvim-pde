@@ -1,4 +1,4 @@
--- Session picker tweaks for opencode.nvim (<leader>os):
+-- Session picker tweaks for opencode.nvim (<C-x>l in the panel):
 --   * no preview pane (the list gets the full width, nothing loads while scrolling)
 --   * deleting (<C-d>) asks for confirmation first; default answer is No
 --

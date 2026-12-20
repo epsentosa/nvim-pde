@@ -1,5 +1,6 @@
 -- opencode.nvim: chat panel frontend for the opencode CLI/server.
--- Global keymaps live under <leader>o (see `:help opencode.nvim`).
+-- Keys: <C-\> toggles the panel; inside it, <C-x> + key like the TUI's leader
+-- (eps.opencode_keys) and <C-p> for the command palette (eps.opencode_palette).
 -- Full defaults: https://github.com/sudo-tee/opencode.nvim/blob/main/docs/configuration.md
 
 -- Only render opencode's output buffers; leave plain markdown files untouched
@@ -52,36 +53,36 @@ local function newline()
   vim.api.nvim_feedkeys(vim.keycode(key), "ni", false)
 end
 
+-- No <leader>o* keys anywhere: outside the panel only <C-\> (toggle) is mapped;
+-- inside it the TUI-style <C-x> leader and <C-p> palette replace them. Turning
+-- off every <leader>o* default (instead of listing them) also covers ones a
+-- plugin update adds.
+local keymap = {
+  editor = {
+    -- Fast show/hide of the panel (normal mode; <C-\><C-n> in :terminal unaffected)
+    ["<C-\\>"] = { "toggle", mode = { "n" }, desc = "Opencode: toggle panel" },
+  },
+  output_window = {},
+  input_window = {},
+}
+for group, maps in pairs(require("opencode.config").defaults.keymap) do
+  if keymap[group] then
+    for lhs in pairs(maps) do
+      if lhs:find("^<[lL]eader>o") then
+        keymap[group][lhs] = false
+      end
+    end
+  end
+end
+
+-- Like the TUI's ctrl+x leader: <C-x>l sessions, <C-x>m models, ... (eps.opencode_keys)
+local keys = require("eps.opencode_keys")
+
 require("opencode").setup({
   preferred_picker = "telescope",
   keymap = {
-    editor = {
-      -- Fast show/hide of the panel (normal mode; <C-\><C-n> in :terminal unaffected)
-      ["<C-\\>"] = { "toggle", mode = { "n" }, desc = "Opencode: toggle panel" },
-      -- Show/hide only the right sidebar (MCP, LSP, modified files)
-      ["<leader>ob"] = {
-        function()
-          require("eps.opencode_sidebar").toggle()
-        end,
-        mode = { "n" },
-        desc = "Opencode: toggle sidebar",
-      },
-      ["<leader>og"] = false,
-      -- Session tabs are switched with <C-[> / <C-]> inside the panel instead
-      ["<leader>o<"] = false,
-      ["<leader>o>"] = false,
-      ["<leader>o?"] = false,
-      ["<leader>o1"] = false,
-      ["<leader>o2"] = false,
-      ["<leader>o3"] = false,
-      ["<leader>o4"] = false,
-      ["<leader>o5"] = false,
-      ["<leader>o6"] = false,
-      ["<leader>o7"] = false,
-      ["<leader>o8"] = false,
-      ["<leader>o9"] = false,
-    },
-    output_window = {
+    editor = keymap.editor,
+    output_window = vim.tbl_extend("force", keymap.output_window, keys.panel_keymaps({ "n" }), {
       -- On a "+ 1 edit, 2 thoughts" summary line: expand/collapse its steps
       ["<CR>"] = {
         function()
@@ -116,8 +117,9 @@ require("opencode").setup({
       ["<C-t>"] = { "cycle_variant", mode = { "n" }, desc = "Cycle model variant (thinking effort)" },
       -- Session tabs: <C-]> next here; <C-[> previous is set below (eps-opencode-tabs)
       ["<C-]>"] = { "next_session_tab", mode = { "n" }, desc = "Next session tab" },
-    },
-    input_window = {
+    }),
+    -- <C-x> keys in insert mode too (like typing ctrl+x m in the TUI prompt)
+    input_window = vim.tbl_extend("force", keymap.input_window, keys.panel_keymaps({ "n", "i" }), {
       -- Like the TUI: Enter sends, Shift/Alt+Enter add a new line. Lowercase
       -- "<cr>"/"<S-cr>" on purpose: same table keys as the plugin's defaults,
       -- so these replace them instead of both being merged in.
@@ -156,7 +158,7 @@ require("opencode").setup({
       ["<M-r>"] = false,
       ["<M-m>"] = false,
       ["<M-v>"] = false,
-    },
+    }),
   },
   ui = {
     -- Panel takes 70% of the editor; hide/show it with <C-\> (toggle)
@@ -167,7 +169,8 @@ require("opencode").setup({
       tools = {
         -- Like the opencode TUI: tool calls and thoughts are hidden and
         -- summarised as "+ 1 edit, 2 thoughts" (see eps.opencode_summary).
-        -- <leader>ott / <leader>otr show the full step-by-step view again.
+        -- "Toggle tool output" / "Toggle thinking" in the <C-p> palette show
+        -- the full step-by-step view again.
         show_output = false,
         show_reasoning_output = false,
       },
@@ -197,7 +200,7 @@ require("opencode").setup({
 
 require("eps.opencode_summary").setup()
 require("eps.opencode_model").setup() -- model display names (with version) in headers
-require("eps.opencode_picker").setup() -- <leader>os: no preview, confirm before delete
+require("eps.opencode_picker").setup() -- <C-x>l: no preview, confirm before delete
 require("eps.opencode_sidebar").setup() -- right sidebar: context, MCP, LSP, modified files
 
 -- Workaround for a plugin bug: while a session streams, the renderer's line

@@ -7,7 +7,7 @@
 -- It opens/closes together with the panel (<C-\> toggle, <Esc>, hide/restore)
 -- by wrapping the plugin's window functions in opencode.ui.ui, and takes its
 -- width from the chat so chat + sidebar keep the panel's usual width.
--- <leader>ob shows/hides only the sidebar (remembered while nvim runs).
+-- <C-x>b (or <C-x>s) in the panel shows/hides only the sidebar (remembered while nvim runs).
 --
 -- Inside the sidebar: <CR> on a file opens the plugin's review diff for it,
 -- <CR> on an MCP server connects/disconnects it, q / <Esc> close the panel.
@@ -20,7 +20,7 @@ local MIN_CHAT_WIDTH = 40
 
 local ns = vim.api.nvim_create_namespace("eps-opencode-sidebar")
 
-local enabled = true -- <leader>ob preference
+local enabled = true -- <C-x>b preference
 local sb = nil ---@type {top_win: integer, files_win: integer, output_win: integer}?
 local bufs = {} ---@type {top?: integer, files?: integer}
 local data = {
@@ -516,7 +516,7 @@ function M.activate(name)
   end
 end
 
---- <leader>ob: show/hide only the sidebar.
+--- <C-x>b: show/hide only the sidebar.
 function M.toggle()
   if is_open() then
     enabled = false

@@ -6,7 +6,7 @@
 -- with one summary line such as "+ 1 edit, 2 thoughts, 1 read", like the
 -- opencode TUI. <CR> / za on that line expands the steps right below it
 -- ("- ..."), pressing it again collapses them.
--- <leader>ott / <leader>otr (toggle tool / reasoning output) still switch to the
+-- "Toggle tool output" / "Toggle thinking" in the <C-p> palette still switch to the
 -- plugin's full step-by-step view.
 --
 -- Implemented by wrapping formatter.format_part (the renderer calls it through
