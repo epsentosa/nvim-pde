@@ -87,6 +87,8 @@ local keys = require("eps.opencode_keys")
 
 require("opencode").setup({
   preferred_picker = "telescope",
+  -- New tabs / a fresh panel start in the plan agent (resumed sessions keep their own)
+  default_mode = "plan",
   keymap = {
     editor = keymap.editor,
     output_window = vim.tbl_extend("force", keymap.output_window, keys.panel_keymaps({ "n" }), {
