@@ -22,25 +22,32 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
--- <C-[> = previous session tab, inside the panel only (normal mode).
+-- <C-[> = previous session tab, inside the panel only.
 -- Set here instead of in the plugin's keymap table: the plugin treats <C-[> and
 -- <Esc> as the same key (both are "\27" raw), so it would silently skip one of
 -- them. Neovim itself keeps them apart when the terminal supports it (Rex does).
 -- Because of that same check, <Esc> ("close", the plugin default) is set here
 -- too, so it survives no matter which of the two gets mapped first.
--- Normal mode only: in terminals that can't tell them apart, an insert-mode
--- <C-[> would hijack <Esc>.
+-- Input buffer: also in insert mode, so one press switches tabs while typing
+-- (before, the first press only left insert mode). A raw ESC byte also matches
+-- a lone <C-[> mapping, so insert-mode <Esc> is mapped to itself: an exact
+-- <Esc> mapping wins over <C-[> for a plain Esc, which keeps leaving insert mode.
 vim.api.nvim_create_autocmd("BufEnter", {
   group = vim.api.nvim_create_augroup("eps-opencode-tabs", { clear = true }),
   callback = function(ev)
     local ft = vim.bo[ev.buf].filetype
     if ft == "opencode" or ft == "opencode_output" then
+      local prev_tab = function()
+        require("opencode.api").prev_session_tab()
+      end
       vim.keymap.set("n", "<Esc>", function()
         require("opencode.api").close()
       end, { buf = ev.buf, silent = true, desc = "Close Opencode windows" })
-      vim.keymap.set("n", "<C-[>", function()
-        require("opencode.api").prev_session_tab()
-      end, { buf = ev.buf, silent = true, desc = "Previous session tab" })
+      vim.keymap.set("n", "<C-[>", prev_tab, { buf = ev.buf, silent = true, desc = "Previous session tab" })
+      if ft == "opencode" then
+        vim.keymap.set("i", "<Esc>", "<Esc>", { buf = ev.buf, silent = true, desc = "Leave insert mode" })
+        vim.keymap.set("i", "<C-[>", prev_tab, { buf = ev.buf, silent = true, desc = "Previous session tab" })
+      end
     end
   end,
 })
@@ -153,7 +160,8 @@ require("opencode").setup({
         desc = "Cycle model variant (thinking effort)",
         defer_to_completion = true,
       },
-      ["<C-]>"] = { "next_session_tab", mode = { "n" }, desc = "Next session tab" },
+      -- Insert mode too, so one press works while typing a prompt
+      ["<C-]>"] = { "next_session_tab", mode = { "n", "i" }, desc = "Next session tab" },
       ["<M-i>"] = false,
       ["<M-r>"] = false,
       ["<M-m>"] = false,
