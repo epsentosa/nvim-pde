@@ -58,6 +58,14 @@ require("opencode").setup({
     editor = {
       -- Fast show/hide of the panel (normal mode; <C-\><C-n> in :terminal unaffected)
       ["<C-\\>"] = { "toggle", mode = { "n" }, desc = "Opencode: toggle panel" },
+      -- Show/hide only the right sidebar (MCP, LSP, modified files)
+      ["<leader>ob"] = {
+        function()
+          require("eps.opencode_sidebar").toggle()
+        end,
+        mode = { "n" },
+        desc = "Opencode: toggle sidebar",
+      },
       ["<leader>og"] = false,
       -- Session tabs are switched with <C-[> / <C-]> inside the panel instead
       ["<leader>o<"] = false,
@@ -171,6 +179,13 @@ require("opencode").setup({
     on_footer_render = function(segments)
       return require("eps.opencode_model").footer_hook(segments)
     end,
+    -- Keep the sidebar's "Modified Files" list current
+    on_file_edited = function(file)
+      require("eps.opencode_sidebar").on_file_edited(file)
+    end,
+    on_done_thinking = function(session)
+      require("eps.opencode_sidebar").on_done_thinking(session)
+    end,
   },
   -- Don't attach the file/diagnostics of whatever buffer is open; only what is
   -- added explicitly (@ mentions, visual selection) goes with the prompt
@@ -183,6 +198,7 @@ require("opencode").setup({
 require("eps.opencode_summary").setup()
 require("eps.opencode_model").setup() -- model display names (with version) in headers
 require("eps.opencode_picker").setup() -- <leader>os: no preview, confirm before delete
+require("eps.opencode_sidebar").setup() -- right sidebar: context, MCP, LSP, modified files
 
 -- Workaround for a plugin bug: while a session streams, the renderer's line
 -- records can drift past the end of the output buffer. Focusing the output
