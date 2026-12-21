@@ -39,6 +39,21 @@ local keymap = {
       mode = { "i" },
       desc = "Opencode: toggle panel",
     },
+    -- Enter sends and drops to normal mode (the recipe's Enter stays in insert).
+    -- An empty prompt sends nothing, so stay in insert then.
+    -- defer_to_completion: with a completion menu open, Enter still picks the item.
+    ["<cr>"] = {
+      function()
+        local text = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+        if vim.trim(text) ~= "" then
+          vim.cmd.stopinsert()
+        end
+        require("opencode.api").submit_input_prompt()
+      end,
+      mode = { "n", "i" },
+      desc = "Submit prompt",
+      defer_to_completion = true,
+    },
     -- Type a literal ~ (default opens the file picker; @ already mentions files)
     ["~"] = false,
   },
