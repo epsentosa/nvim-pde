@@ -28,6 +28,17 @@ local keymap = {
   input_window = {
     ["<M-i>"] = false, ["<M-r>"] = false, ["<M-m>"] = false, ["<M-v>"] = false,
     ["<esc>"] = false,
+    -- <C-\> also hides the panel while typing (input buffer only, so
+    -- <C-\><C-n>/<C-\><C-o> keep working everywhere else); leave insert
+    -- first or you'd land in insert mode in the code buffer
+    ["<C-\\>"] = {
+      function()
+        vim.cmd.stopinsert()
+        require("opencode.api").toggle()
+      end,
+      mode = { "i" },
+      desc = "Opencode: toggle panel",
+    },
     -- Type a literal ~ (default opens the file picker; @ already mentions files)
     ["~"] = false,
   },
