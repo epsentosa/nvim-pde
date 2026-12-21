@@ -9,7 +9,11 @@ vim.api.nvim_create_autocmd("VimEnter", {
 			harpoon:list():select(1)
 			vim.cmd([[ bd # ]])
 		else
-			vim.cmd([[ Oil ]])
+			-- schedule so oil's own BufEnter autocmds run (autocmds don't nest);
+			-- otherwise w:oil_did_enter is never set and splits warn
+			vim.schedule(function()
+				vim.cmd("Oil")
+			end)
 		end
 	end,
 })
