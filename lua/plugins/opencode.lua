@@ -68,6 +68,35 @@ for group, maps in pairs(require("opencode.config").defaults.keymap) do
   end
 end
 
+-- Sounds like the TUI's "attention" setting (~/.config/opencode/cli.json).
+-- Set a sound to false to mute it.
+local sounds = { done = "Glass", permission = "Ping", question = "Ping" }
+local volume = 0.4
+
+local last_played = {}
+local function play(kind, key)
+  local now = vim.uv.now()
+  key = kind .. (key or "")
+  -- One finished run can fire the done hook twice
+  if not sounds[kind] or (last_played[key] and now - last_played[key] < 2000) then
+    return
+  end
+  last_played[key] = now
+  local file = "/System/Library/Sounds/" .. sounds[kind] .. ".aiff"
+  pcall(vim.system, { "afplay", "-v", tostring(volume), file })
+end
+
+-- The done hook also fires for subagents and for sessions running elsewhere
+-- (the native TUI plays its own sound); only sessions in a panel tab count.
+local function in_panel_tab(session)
+  for _, tab in ipairs(require("opencode.state.session_tabs").all()) do
+    if tab.active_session and tab.active_session.id == session.id then
+      return true
+    end
+  end
+  return false
+end
+
 require("opencode").setup({
   recipes = { "opencode.tui" },
   -- Features of the opencode.tui recipe: false turns one off together with its
@@ -108,6 +137,15 @@ require("opencode").setup({
         show_reasoning_output = false,
       },
     },
+  },
+  hooks = {
+    on_done_thinking = function(session)
+      if in_panel_tab(session) then
+        play("done", session.id)
+      end
+    end,
+    on_permission_requested = function() play("permission") end,
+    on_question_asked = function() play("question") end,
   },
   debug = { show_ids = false }, -- no [msg_...] ids in headers
   -- Don't attach the file/diagnostics of whatever buffer is open; only what is
