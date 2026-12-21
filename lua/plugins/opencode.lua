@@ -70,6 +70,25 @@ end
 
 require("opencode").setup({
   recipes = { "opencode.tui" },
+  -- Features of the opencode.tui recipe: false turns one off together with its
+  -- keys, <C-p> entries and slash commands (restart nvim after changing)
+  tui = {
+    leader_keys = true, -- all <C-x> keys
+    palette = true, -- <C-p> command palette
+    sidebar = true, -- context / MCP / LSP / modified files (<C-x>b)
+    summary = true, -- "+ 1 edit, 2 thoughts" lines for hidden steps
+    model_names = true, -- "provider · Model Name" in headers and footer
+    session_picker = true, -- no preview, confirm before delete
+    image_drop = true, -- images dragged onto the panel become attachments
+    output_fixes = true, -- drift self-heal, markdown highlighting
+    new_in_tab = true, -- /new opens a new session tab
+    queue = true, -- <C-x><CR> queue prompt, <C-x>q manage queue
+    shell = true, -- !cmd runs in the session (false: locally in nvim)
+    background = true, -- <C-b> in the input: running tools to background
+    recent_models = true, -- <F2> / <S-F2> cycle recent models
+    reload = true, -- /reload server configuration
+    copy_session = true, -- copy transcript / session ID (palette)
+  },
   preferred_picker = "telescope",
   -- New tabs / a fresh panel start in the plan agent (resumed sessions keep their own)
   default_mode = "plan",
