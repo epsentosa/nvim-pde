@@ -21,10 +21,13 @@ local keymap = {
     -- Fast show/hide of the panel (normal mode; <C-\><C-n> in :terminal unaffected)
     ["<C-\\>"] = { "toggle", mode = { "n" }, desc = "Opencode: toggle panel" },
   },
-  -- No Alt (<M-…>) keys: Option doesn't reach nvim in this terminal
-  output_window = { ["<M-i>"] = false, ["<M-r>"] = false },
+  -- No Alt (<M-…>) keys: Option doesn't reach nvim in this terminal.
+  -- <esc> doesn't close the panel (also turns off opencode.tui's <Esc> close in
+  -- the panel and sidebar); only <C-\> hides it.
+  output_window = { ["<M-i>"] = false, ["<M-r>"] = false, ["<esc>"] = false },
   input_window = {
     ["<M-i>"] = false, ["<M-r>"] = false, ["<M-m>"] = false, ["<M-v>"] = false,
+    ["<esc>"] = false,
     -- Type a literal ~ (default opens the file picker; @ already mentions files)
     ["~"] = false,
   },
