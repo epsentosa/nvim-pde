@@ -64,6 +64,13 @@ return {
         unusedparams = true, -- check for unused parameters of functions
         unusedwrite = true, -- checks for unused writes, an instances of writes to struct fields and arrays that are never read
         useany = true,   -- check for constraints that could be simplified to "any"
+        -- noisy style checks (same set staticcheck disables by default)
+        ST1000 = false, -- missing/incorrect package comment
+        ST1003 = false, -- naming: underscores, initialisms (Id vs ID)
+        ST1016 = false, -- inconsistent method receiver names
+        ST1020 = false, -- comment on exported func/method should start with its name
+        ST1021 = false, -- comment on exported type should start with its name
+        ST1022 = false, -- comment on exported var/const should start with its name
       },
       staticcheck = true,
       hints = {
