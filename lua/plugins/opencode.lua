@@ -125,6 +125,8 @@ require("opencode").setup({
   ui = {
     -- Panel takes 70% of the editor; hide/show it with <C-\> (toggle)
     window_width = 0.70,
+    -- First <C-\> starts on an empty session; old ones stay in <C-x>l
+    restore_tabs_on_startup = false,
     output = {
       -- Like the TUI: no repeated "BUILD model" header for each step
       compact_assistant_headers = "hidden",
